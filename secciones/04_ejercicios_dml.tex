@@ -1,0 +1,1393 @@
+\chapter{Ejercicios DML Resueltos y Verificados (Base de Datos EMPLEADOS)}
+
+En este capítulo se resuelven y verifican en \textbf{Oracle SQL puro} todas las consultas DML de las Sesiones 1 a 4 sobre la base de datos \rel{EMPLEADOS} (esquema \texttt{c.base.sql} y carga \texttt{i-todo.sql}). Todas las sentencias han sido contrastadas frente a la instancia real de datos para mostrar su salida exacta y señalar las particularidades observadas en \texttt{i-todo.sql}.
+
+% ============================================================================
+\section{Sesión 1: Consultas sobre una tabla}
+% ============================================================================
+
+\begin{enunciado}[Sesión 1 — Consulta 1]
+Número de la Seguridad Social de los empleados que trabajan $10$ horas o más en algún proyecto.
+\end{enunciado}
+
+\begin{solucion}
+Se consulta directamente la tabla \rel{TRABAJAR} filtrando por $\attr{horas} \ge 10$, sin eliminar duplicados (un empleado aparece tantas veces como proyectos cumplan la condición).
+\begin{sqloracle}
+SELECT nss
+FROM trabajar
+WHERE horas >= 10;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (14 filas)]
+\begin{tabularx}{\linewidth}{X}
+\toprule
+\textbf{nss} \\
+\midrule
+123456789 \\
+666884444 \\
+453453453 \\
+453453453 \\
+333445555 \\
+333445555 \\
+333445555 \\
+333445555 \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $14$ filas totales (existen repeticiones para empleados con varios proyectos de $\ge 10$ horas).}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 2]
+Número de la Seguridad Social de los empleados que trabajan $10$ horas o más en algún proyecto, evitando repeticiones.
+\end{enunciado}
+
+\begin{solucion}
+Se añade \sql{DISTINCT} sobre \attr{nss} para proyectar cada empleado una única vez.
+\begin{sqloracle}
+SELECT DISTINCT nss
+FROM trabajar
+WHERE horas >= 10;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (7 filas)]
+\begin{tabularx}{\linewidth}{X}
+\toprule
+\textbf{nss} \\
+\midrule
+123456789 \\
+333445555 \\
+453453453 \\
+666884444 \\
+987654321 \\
+987987987 \\
+999887777 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 3]
+Empleados que no tienen asignado supervisor.
+\end{enunciado}
+
+\begin{solucion}
+Un empleado carece de supervisor cuando su clave ajena \attr{supernss} toma valor nulo, lo que exige el predicado \sql{IS NULL}.
+\begin{sqloracle}
+SELECT nss, nombre, apellidos
+FROM empleados
+WHERE supernss IS NULL;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas)]
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{nss} & \textbf{nombre} & \textbf{apellidos} \\
+\midrule
+888665555 & James & Borg \\
+899695955 & Juan & Alegre \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Comparación con NULL y dato de Juan Alegre]
+En Oracle SQL cualquier comparación con \texttt{=} frente a \texttt{NULL} (\sql{supernss = NULL}) evalúa a \textit{UNKNOWN} y no devuelve filas; debe emplearse siempre \sql{IS NULL}. Además, en \texttt{i-todo.sql} aparecen \emph{dos} empleados sin supervisor: James Borg (director general en el departamento $1$) y Juan Alegre (empleado de Valladolid sin departamento ni supervisor asignado).
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 4]
+Empleados cuya dirección está en Valladolid.
+\end{enunciado}
+
+\begin{solucion}
+Se filtra la columna \attr{direccion} con el operador de patrón \sql{LIKE}. Normalizar con \sql{UPPER(...)} evita fallos por diferencias entre mayúsculas y minúsculas.
+\begin{sqloracle}
+SELECT nss, nombre, apellidos, direccion
+FROM empleados
+WHERE UPPER(direccion) LIKE '%VALLADOLID%';
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila)]
+\begin{tabularx}{\linewidth}{lllX}
+\toprule
+\textbf{nss} & \textbf{nombre} & \textbf{apellidos} & \textbf{direccion} \\
+\midrule
+899695955 & Juan & Alegre & Plaza Circular 3, Valladolid, CyL \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Sensibilidad a mayúsculas en Oracle]
+En Oracle SQL el operador \sql{LIKE} es sensible a mayúsculas y minúsculas por defecto (al contrario que SQLite para caracteres ASCII). En \texttt{i-todo.sql}, Juan Alegre tiene dirección \texttt{'Plaza Circular 3, Valladolid, CyL'}, \sql{depno = NULL} y no figura en \rel{TRABAJAR} ni en \rel{FAMILIARES}.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 5]
+Número de los departamentos que están ubicados en Valladolid o Palencia.
+\end{enunciado}
+
+\begin{solucion}
+Se consulta la tabla \rel{LOCALIZACIONES} con \sql{IN ('Valladolid', 'Palencia')} y \sql{DISTINCT} por si un mismo departamento tuviese sede en ambas ciudades.
+\begin{sqloracle}
+SELECT DISTINCT depno
+FROM localizaciones
+WHERE localidad IN ('Valladolid', 'Palencia');
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}, ya que las localidades registradas en \rel{LOCALIZACIONES} son \texttt{'Houston'}, \texttt{'Stafford'}, \texttt{'Bellaire'} y \texttt{'Sugarland'}).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 6]
+NSS de los empleados que tienen hijos e hijas.
+\end{enunciado}
+
+\begin{solucion}
+Trabajando sobre una única tabla (\rel{FAMILIARES}), se restringe a las relaciones \texttt{'hijo'} y \texttt{'hija'}, se agrupa por \attr{nss} y se exige que aparezcan ambos valores distintos mediante \sql{HAVING COUNT(DISTINCT relacion) = 2}.
+\begin{sqloracle}
+SELECT nss
+FROM familiares
+WHERE relacion IN ('hijo', 'hija')
+GROUP BY nss
+HAVING COUNT(DISTINCT relacion) = 2;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas)]
+\begin{tabularx}{\linewidth}{X}
+\toprule
+\textbf{nss} \\
+\midrule
+123456789 \\
+333445555 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Valores de relación en minúsculas]
+En \texttt{c.base.sql}, la restricción \sql{fam\_rl} impone \sql{relacion IN ('hijo', 'conyuge', 'hija')} en minúsculas exactas. Si el enunciado se interpretase como «hijos o hijas» (al menos uno de los dos), bastaría con \sql{SELECT DISTINCT nss FROM familiares WHERE relacion IN ('hijo', 'hija')}; en \texttt{i-todo.sql} ambas interpretaciones coinciden en los mismos $2$ empleados, mientras que en la Sesión~2 (Consulta~1) se resuelve con \sql{INTERSECT}.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 7]
+Suma, máximo y mínimo de los salarios.
+\end{enunciado}
+
+\begin{solucion}
+Se aplican las funciones de agregación \sql{SUM}, \sql{MAX} y \sql{MIN} sobre toda la tabla \rel{EMPLEADOS}.
+\begin{sqloracle}
+SELECT SUM(salario) AS suma_salarios,
+       MAX(salario) AS salario_maximo,
+       MIN(salario) AS salario_minimo
+FROM empleados;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila)]
+\begin{tabularx}{\linewidth}{XXX}
+\toprule
+\textbf{suma\_salarios} & \textbf{salario\_maximo} & \textbf{salario\_minimo} \\
+\midrule
+336000 & 55000 & 25000 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 1 — Consulta 8]
+Contar el número de empleados de la compañía.
+\end{enunciado}
+
+\begin{solucion}
+La función \sql{COUNT(*)} cuenta todas las filas de \rel{EMPLEADOS}, incluidos los empleados sin departamento o sin supervisor.
+\begin{sqloracle}
+SELECT COUNT(*) AS num_empleados
+FROM empleados;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila)]
+\begin{tabularx}{\linewidth}{X}
+\toprule
+\textbf{num\_empleados} \\
+\midrule
+9 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ============================================================================
+\section{Sesión 2: Consultas anidadas y operadores de conjuntos}
+% ============================================================================
+
+\begin{enunciado}[Sesión 2 — Consulta 1]
+NSS de los empleados que tienen tanto hijos como hijas.
+\end{enunciado}
+
+\begin{solucion}
+La intersección de conjuntos (\sql{INTERSECT}) obtiene los \attr{nss} presentes simultáneamente entre quienes tienen \texttt{'hijo'} y quienes tienen \texttt{'hija'}. Como alternativa anidada, puede comprobarse con \sql{EXISTS}.
+\begin{sqloracle}[caption=Versión con operador de conjuntos INTERSECT]
+SELECT nss
+FROM familiares
+WHERE relacion = 'hijo'
+INTERSECT
+SELECT nss
+FROM familiares
+WHERE relacion = 'hija';
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con subconsulta correlacionada EXISTS]
+SELECT DISTINCT f1.nss
+FROM familiares f1
+WHERE f1.relacion = 'hijo'
+  AND EXISTS (
+      SELECT 1
+      FROM familiares f2
+      WHERE f2.nss = f1.nss
+        AND f2.relacion = 'hija'
+  );
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{X}
+\toprule
+\textbf{nss} \\
+\midrule
+123456789 \\
+333445555 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 2]
+Suma, máximo y mínimo de los salarios del departamento de ‘Contabilidad’.
+\end{enunciado}
+
+\begin{solucion}
+Se obtiene mediante subconsulta el \attr{depno} cuyo nombre es \texttt{'Contabilidad'} y se agregan los salarios de sus empleados.
+\begin{sqloracle}
+SELECT SUM(salario) AS suma_salarios,
+       MAX(salario) AS salario_maximo,
+       MIN(salario) AS salario_minimo
+FROM empleados
+WHERE depno IN (
+    SELECT depno
+    FROM departamentos
+    WHERE nombre = 'Contabilidad'
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila con nulos)]
+\begin{tabularx}{\linewidth}{XXX}
+\toprule
+\textbf{suma\_salarios} & \textbf{salario\_maximo} & \textbf{salario\_minimo} \\
+\midrule
+\texttt{NULL} & \texttt{NULL} & \texttt{NULL} \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Nombres en inglés en i-todo.sql y agregados sobre conjunto vacío]
+En \texttt{i-todo.sql} los departamentos están en inglés: \texttt{1 ('Headquarters')}, \texttt{4 ('Administration')} y \texttt{5 ('Research')}, por lo que no existe \texttt{'Contabilidad'}. Al no haber filas que cumplan el \sql{WHERE}, \sql{SUM}, \sql{MAX} y \sql{MIN} sin \sql{GROUP BY} devuelven siempre \textbf{una fila con valores \texttt{NULL}} (a diferencia de \sql{COUNT}, que devolvería $0$).
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 3]
+Empleados que tienen más de $2$ familiares.
+\end{enunciado}
+
+\begin{solucion}
+La subconsulta agrupa \rel{FAMILIARES} por \attr{nss} filtrando con \sql{HAVING COUNT(*) > 2}; de forma equivalente, puede usarse una subconsulta escalar correlacionada en el \sql{WHERE}.
+\begin{sqloracle}[caption=Versión con IN y GROUP BY / HAVING]
+SELECT nss, nombre, apellidos
+FROM empleados
+WHERE nss IN (
+    SELECT nss
+    FROM familiares
+    GROUP BY nss
+    HAVING COUNT(*) > 2
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con subconsulta escalar correlacionada]
+SELECT e.nss, e.nombre, e.apellidos
+FROM empleados e
+WHERE (
+    SELECT COUNT(*)
+    FROM familiares f
+    WHERE f.nss = e.nss
+) > 2;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{nss} & \textbf{nombre} & \textbf{apellidos} \\
+\midrule
+123456789 & John & Smith \\
+333445555 & Franklin & Wong \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 4]
+Nombre, apellidos y NSS de los empleados que trabajan en el departamento de ‘Contabilidad’.
+\end{enunciado}
+
+\begin{solucion}
+Se filtra \rel{EMPLEADOS} con una subconsulta sobre \rel{DEPARTAMENTOS}.
+\begin{sqloracle}
+SELECT nombre, apellidos, nss
+FROM empleados
+WHERE depno IN (
+    SELECT depno
+    FROM departamentos
+    WHERE nombre = 'Contabilidad'
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}, al no existir ningún departamento llamado \texttt{'Contabilidad'}).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 5]
+Nombre y apellidos de los empleados que no trabajan en el proyecto número $3$.
+\end{enunciado}
+
+\begin{solucion}
+Deben incluirse tanto quienes trabajan en otros proyectos como quienes no trabajan en ninguno (p.\,ej., Juan Alegre). Se muestra la solución con \sql{NOT IN} y su equivalente robusta con \sql{NOT EXISTS}.
+\begin{sqloracle}[caption=Versión con NOT IN]
+SELECT nombre, apellidos
+FROM empleados
+WHERE nss NOT IN (
+    SELECT nss
+    FROM trabajar
+    WHERE proyno = 3
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con NOT EXISTS]
+SELECT e.nombre, e.apellidos
+FROM empleados e
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM trabajar t
+    WHERE t.nss = e.nss
+      AND t.proyno = 3
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (6 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{XX}
+\toprule
+\textbf{nombre} & \textbf{apellidos} \\
+\midrule
+Alicia & Zelaya \\
+Jennifer & Wallace \\
+Joyce & English \\
+Ahmad & Jabbar \\
+James & Borg \\
+Juan & Alegre \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Seguridad de NOT IN frente a valores NULL]
+Si la subconsulta de \sql{NOT IN} pudiera devolver algún \texttt{NULL}, la consulta entera devolvería $0$ filas en lógica trivaluada. Aquí \sql{trabajar.nss} forma parte de la clave primaria (\sql{trab\_cp}), por lo que nunca es nulo; aun así, \sql{NOT EXISTS} resulta siempre más segura.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 6]
+Nombre y apellidos de los empleados que no tienen familiares.
+\end{enunciado}
+
+\begin{solucion}
+Se excluyen los \attr{nss} presentes en \rel{FAMILIARES} mediante \sql{NOT IN} o \sql{NOT EXISTS}.
+\begin{sqloracle}[caption=Versión con NOT IN]
+SELECT nombre, apellidos
+FROM empleados
+WHERE nss NOT IN (
+    SELECT nss
+    FROM familiares
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con NOT EXISTS]
+SELECT e.nombre, e.apellidos
+FROM empleados e
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM familiares f
+    WHERE f.nss = e.nss
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (6 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{XX}
+\toprule
+\textbf{nombre} & \textbf{apellidos} \\
+\midrule
+Alicia & Zelaya \\
+Ramesh & Narayan \\
+Joyce & English \\
+Ahmad & Jabbar \\
+James & Borg \\
+Juan & Alegre \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 7]
+Nombre y apellidos de los supervisores que tienen al menos un familiar.
+\end{enunciado}
+
+\begin{solucion}
+Un empleado es supervisor si su \attr{nss} aparece como \attr{supernss} de algún empleado. Se combina esta condición con la pertenencia a \rel{FAMILIARES}.
+\begin{sqloracle}[caption=Versión con subconsultas IN]
+SELECT nombre, apellidos
+FROM empleados
+WHERE nss IN (
+    SELECT supernss
+    FROM empleados
+    WHERE supernss IS NOT NULL
+)
+  AND nss IN (
+    SELECT nss
+    FROM familiares
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con EXISTS]
+SELECT e.nombre, e.apellidos
+FROM empleados e
+WHERE EXISTS (
+    SELECT 1
+    FROM empleados sub
+    WHERE sub.supernss = e.nss
+)
+  AND EXISTS (
+    SELECT 1
+    FROM familiares f
+    WHERE f.nss = e.nss
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{XX}
+\toprule
+\textbf{nombre} & \textbf{apellidos} \\
+\midrule
+Franklin & Wong \\
+Jennifer & Wallace \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Detalle sobre el familiar de Jennifer Wallace en i-todo.sql]
+En \texttt{i-todo.sql}, el familiar de Jennifer Wallace es \texttt{('987654321', 'Abner', 'm', '29-FEB-32', 'conyuge')}. Pese a que el nombre Abner suele ser masculino, aparece registrado con \sql{sexo = 'm'} en la carga original.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 8]
+Datos (número, nombre) de los departamentos que tienen su sede en Houston o llevan proyectos en Houston.
+\end{enunciado}
+
+\begin{solucion}
+La unión (\sql{UNION}) combina los códigos de departamento con sede en Houston (\rel{LOCALIZACIONES}) y los que gestionan proyectos en Houston (\rel{PROYECTOS}), eliminando duplicados automáticamente.
+\begin{sqloracle}[caption=Versión con operador de conjuntos UNION]
+SELECT d.depno, d.nombre
+FROM departamentos d
+WHERE d.depno IN (
+    SELECT l.depno
+    FROM localizaciones l
+    WHERE l.localidad = 'Houston'
+    UNION
+    SELECT p.depno
+    FROM proyectos p
+    WHERE p.localidad = 'Houston'
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con EXISTS ... OR EXISTS]
+SELECT d.depno, d.nombre
+FROM departamentos d
+WHERE EXISTS (
+    SELECT 1
+    FROM localizaciones l
+    WHERE l.depno = d.depno
+      AND l.localidad = 'Houston'
+)
+   OR EXISTS (
+    SELECT 1
+    FROM proyectos p
+    WHERE p.depno = d.depno
+      AND p.localidad = 'Houston'
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{depno} & \textbf{nombre} \\
+\midrule
+1 & Headquarters \\
+5 & Research \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 9]
+Empleados (NSS, nombre y departamento) que trabajan más de $20$ horas en algún proyecto.
+\end{enunciado}
+
+\begin{solucion}
+Mediante \sql{IN} sobre \rel{TRABAJAR} con \sql{horas > 20} se evita la duplicación de empleados aunque superen las $20$ horas en más de un proyecto.
+\begin{sqloracle}
+SELECT nss, nombre, depno
+FROM empleados
+WHERE nss IN (
+    SELECT nss
+    FROM trabajar
+    WHERE horas > 20
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (4 filas)]
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{nss} & \textbf{nombre} & \textbf{depno} \\
+\midrule
+123456789 & John & 5 \\
+666884444 & Ramesh & 5 \\
+987987987 & Ahmad & 4 \\
+999887777 & Alicia & 4 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 10]
+Empleados (NSS, nombre y departamento) que acumulan más de $100$ horas de trabajo en proyectos.
+\end{enunciado}
+
+\begin{solucion}
+La subconsulta suma las horas por empleado en \rel{TRABAJAR} y filtra con \sql{HAVING SUM(horas) > 100}.
+\begin{sqloracle}
+SELECT nss, nombre, depno
+FROM empleados
+WHERE nss IN (
+    SELECT nss
+    FROM trabajar
+    GROUP BY nss
+    HAVING SUM(horas) > 100
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}: la mayor carga acumulada es la de John Smith con $32.5 + 7.5 + 15 = 55$ horas).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 11]
+Datos (NSS, nombre) de los empleados que tienen a su cargo más de dos familiares.
+\end{enunciado}
+
+\begin{solucion}
+Se seleccionan únicamente \attr{nss} y \attr{nombre} de los empleados cuyo \attr{nss} aparece más de dos veces en \rel{FAMILIARES}.
+\begin{sqloracle}
+SELECT nss, nombre
+FROM empleados
+WHERE nss IN (
+    SELECT nss
+    FROM familiares
+    GROUP BY nss
+    HAVING COUNT(*) > 2
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas)]
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{nss} & \textbf{nombre} \\
+\midrule
+123456789 & John \\
+333445555 & Franklin \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 2 — Consulta 12]
+Datos de los departamentos en los que trabajan más de $5$ mujeres.
+\end{enunciado}
+
+\begin{solucion}
+Se filtran las empleadas (\sql{sexo = 'm'}) con departamento asignado y se exige \sql{HAVING COUNT(*) > 5}.
+\begin{sqloracle}
+SELECT depno, nombre, jefenss, fjefe
+FROM departamentos
+WHERE depno IN (
+    SELECT depno
+    FROM empleados
+    WHERE sexo = 'm'
+      AND depno IS NOT NULL
+    GROUP BY depno
+    HAVING COUNT(*) > 5
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}, pues la empresa cuenta con un total de $3$ mujeres: Alicia, Jennifer y Joyce).
+\end{resultado}
+
+\begin{notaoracle}[Codificación del sexo en minúsculas]
+La restricción \sql{emp\_sx} de \texttt{c.base.sql} obliga a que \attr{sexo} sea \texttt{'h'} o \texttt{'m'} (en minúsculas). Usar \texttt{'M'} o \texttt{'F'} no coincidiría con ninguna tupla.
+\end{notaoracle}
+
+% ============================================================================
+\section{Sesión 3: Consultas con varias tablas y agrupaciones}
+% ============================================================================
+
+\begin{enunciado}[Sesión 3 — Preparación temporal]
+Insertar un departamento que no tiene empleados: \texttt{('SinEmpleados', 9, NULL, NULL)}. Insertar un empleado que no está asignado a ningún departamento.
+\end{enunciado}
+
+\begin{solucion}
+Se ejecutan dos sentencias \sql{INSERT} antes de las consultas de la sesión (y se limpian al concluirla para no alterar la Sesión~4). Nótese el uso de \sql{TO\_DATE('15-MAR-90', 'DD-MON-YY')} siguiendo la convención de fechas de \texttt{i-todo.sql}.
+\begin{sqloracle}
+INSERT INTO departamentos (nombre, depno, jefenss, fjefe)
+VALUES ('SinEmpleados', 9, NULL, NULL);
+
+INSERT INTO empleados (nombre, apellidos, nss, fnac, direccion, sexo, salario, supernss, depno)
+VALUES ('Elena', 'Gomez', '111222333', TO_DATE('15-MAR-90', 'DD-MON-YY'),
+        'Calle Mayor 1, Palencia', 'm', 28000, NULL, NULL);
+\end{sqloracle}
+\end{solucion}
+
+\begin{notaoracle}[Juan Alegre y las fechas en i-todo.sql]
+En \texttt{i-todo.sql} ya existe un empleado sin departamento asignado (\texttt{Juan Alegre}, \attr{nss} \texttt{'899695955'}, \sql{depno IS NULL}). Con el \sql{INSERT} de prueba pasan a existir dos empleados sin departamento (\texttt{Juan Alegre} y \texttt{Elena Gomez}) y un departamento vacío (\texttt{SinEmpleados}, $9$), ideales para contrastar los distintos tipos de \sql{JOIN} en la Consulta~3 y el conteo en la Consulta~9. Las fechas en Oracle utilizan el formato \texttt{'DD-MON-YY'} en inglés (p.\,ej. \texttt{'09-JAN-55'}).
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 1]
+Nombre, apellidos y NSS de los empleados que trabajan en el departamento de ‘Contabilidad’.
+\end{enunciado}
+
+\begin{solucion}
+Se resuelve mediante reunión interna (\sql{JOIN}) entre \rel{EMPLEADOS} y \rel{DEPARTAMENTOS}.
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.nss
+FROM empleados e
+JOIN departamentos d ON e.depno = d.depno
+WHERE d.nombre = 'Contabilidad';
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas)]
+Conjunto vacío ($0$ filas devueltas al estar los nombres de departamento en inglés en \texttt{i-todo.sql}).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 2]
+Nombre y apellidos de los empleados que tienen alguna hija.
+\end{enunciado}
+
+\begin{solucion}
+Se reúnen \rel{EMPLEADOS} y \rel{FAMILIARES} filtrando \sql{f.relacion = 'hija'} y aplicando \sql{DISTINCT} para no repetir a un empleado con varias hijas.
+\begin{sqloracle}
+SELECT DISTINCT e.nombre, e.apellidos
+FROM empleados e
+JOIN familiares f ON e.nss = f.nss
+WHERE f.relacion = 'hija';
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (2 filas)]
+\begin{tabularx}{\linewidth}{XX}
+\toprule
+\textbf{nombre} & \textbf{apellidos} \\
+\midrule
+Franklin & Wong \\
+John & Smith \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 3a]
+Nombre, apellidos, \attr{nss}, y datos del departamento (nombre y número) de todos los empleados: mostrar únicamente empleados asignados a algún departamento y departamentos que tienen empleados.
+\end{enunciado}
+
+\begin{solucion}
+La reunión interna (\sql{INNER JOIN}) conserva exclusivamente las parejas que emparejan por \sql{e.depno = d.depno}.
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno
+FROM empleados e
+INNER JOIN departamentos d ON e.depno = d.depno;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (8 filas)]
+\begin{tabularx}{\linewidth}{llXll}
+\toprule
+\textbf{nombre} & \textbf{apellidos} & \textbf{nss} & \textbf{departamento} & \textbf{depno} \\
+\midrule
+John & Smith & 123456789 & Research & 5 \\
+Franklin & Wong & 333445555 & Research & 5 \\
+Alicia & Zelaya & 999887777 & Administration & 4 \\
+Jennifer & Wallace & 987654321 & Administration & 4 \\
+Ramesh & Narayan & 666884444 & Research & 5 \\
+Joyce & English & 453453453 & Research & 5 \\
+Ahmad & Jabbar & 987987987 & Administration & 4 \\
+James & Borg & 888665555 & Headquarters & 1 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 3b]
+Mostrar también los empleados que aún no están asignados a ningún departamento.
+\end{enunciado}
+
+\begin{solucion}
+El \sql{LEFT OUTER JOIN} preserva todas las filas de \rel{EMPLEADOS}, completando con \texttt{NULL} las columnas del departamento cuando \sql{e.depno IS NULL}. Se ordena con \sql{NULLS FIRST} para mostrar primero las filas sin emparejar.
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno
+FROM empleados e
+LEFT OUTER JOIN departamentos d ON e.depno = d.depno
+ORDER BY d.depno NULLS FIRST, e.nss;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (10 filas)]
+\begin{tabularx}{\linewidth}{llXll}
+\toprule
+\textbf{nombre} & \textbf{apellidos} & \textbf{nss} & \textbf{departamento} & \textbf{depno} \\
+\midrule
+Elena & Gomez & 111222333 & \texttt{NULL} & \texttt{NULL} \\
+Juan & Alegre & 899695955 & \texttt{NULL} & \texttt{NULL} \\
+James & Borg & 888665555 & Headquarters & 1 \\
+Jennifer & Wallace & 987654321 & Administration & 4 \\
+Ahmad & Jabbar & 987987987 & Administration & 4 \\
+Alicia & Zelaya & 999887777 & Administration & 4 \\
+John & Smith & 123456789 & Research & 5 \\
+Franklin & Wong & 333445555 & Research & 5 \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $10$ filas totales (faltan Ramesh Narayan y Joyce English del departamento $5$).}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 3c]
+Mostrar también los departamentos que no tienen asignados empleados.
+\end{enunciado}
+
+\begin{solucion}
+El \sql{RIGHT OUTER JOIN} conserva todos los departamentos de la tabla derecha, apareciendo \texttt{SinEmpleados} ($9$) con columnas de empleado a \texttt{NULL}.
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno
+FROM empleados e
+RIGHT OUTER JOIN departamentos d ON e.depno = d.depno
+ORDER BY e.nss NULLS FIRST, d.depno;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (9 filas)]
+\begin{tabularx}{\linewidth}{llXll}
+\toprule
+\textbf{nombre} & \textbf{apellidos} & \textbf{nss} & \textbf{departamento} & \textbf{depno} \\
+\midrule
+\texttt{NULL} & \texttt{NULL} & \texttt{NULL} & SinEmpleados & 9 \\
+John & Smith & 123456789 & Research & 5 \\
+Franklin & Wong & 333445555 & Research & 5 \\
+Joyce & English & 453453453 & Research & 5 \\
+Ramesh & Narayan & 666884444 & Research & 5 \\
+James & Borg & 888665555 & Headquarters & 1 \\
+Jennifer & Wallace & 987654321 & Administration & 4 \\
+Ahmad & Jabbar & 987987987 & Administration & 4 \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $9$ filas totales (falta Alicia Zelaya del departamento $4$).}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 3d]
+Mostrar tanto los empleados que no tienen departamento como los departamentos que no tienen empleados.
+\end{enunciado}
+
+\begin{solucion}
+La reunión externa completa (\sql{FULL OUTER JOIN}, soportada desde Oracle 9i) conserva tanto empleados sin departamento como departamentos sin empleados.
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno
+FROM empleados e
+FULL OUTER JOIN departamentos d ON e.depno = d.depno
+ORDER BY CASE WHEN e.nss IS NULL OR d.depno IS NULL THEN 0 ELSE 1 END,
+         d.depno, e.nss;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (11 filas)]
+\begin{tabularx}{\linewidth}{llXll}
+\toprule
+\textbf{nombre} & \textbf{apellidos} & \textbf{nss} & \textbf{departamento} & \textbf{depno} \\
+\midrule
+Elena & Gomez & 111222333 & \texttt{NULL} & \texttt{NULL} \\
+Juan & Alegre & 899695955 & \texttt{NULL} & \texttt{NULL} \\
+\texttt{NULL} & \texttt{NULL} & \texttt{NULL} & SinEmpleados & 9 \\
+James & Borg & 888665555 & Headquarters & 1 \\
+Jennifer & Wallace & 987654321 & Administration & 4 \\
+Ahmad & Jabbar & 987987987 & Administration & 4 \\
+Alicia & Zelaya & 999887777 & Administration & 4 \\
+John & Smith & 123456789 & Research & 5 \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $11$ filas totales (restan Franklin Wong, Joyce English y Ramesh Narayan del departamento $5$).}
+\end{resultado}
+
+\begin{notaoracle}[Sintaxis antigua (+) en Oracle frente a ANSI JOIN]
+El operador clásico de Oracle \sql{(+)} solo permite reuniones externas izquierdas o derechas, nunca \sql{FULL OUTER JOIN} (que requeriría simularse con \sql{UNION} de un \sql{LEFT JOIN} y un \sql{RIGHT JOIN}). En exámenes y código moderno debe utilizarse siempre la sintaxis ANSI \sql{LEFT/RIGHT/FULL OUTER JOIN}.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 4]
+Nombre y apellidos del jefe de cada departamento.
+\end{enunciado}
+
+\begin{solucion}
+Se reúne \rel{DEPARTAMENTOS} con \rel{EMPLEADOS} por \sql{d.jefenss = e.nss}. Emplear \sql{LEFT OUTER JOIN} permite listar todos los departamentos, incluido \texttt{SinEmpleados} ($9$) cuyo jefe es \texttt{NULL}.
+\begin{sqloracle}
+SELECT d.depno, d.nombre AS departamento, e.nombre, e.apellidos
+FROM departamentos d
+LEFT OUTER JOIN empleados e ON d.jefenss = e.nss;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (4 filas)]
+\begin{tabularx}{\linewidth}{lXXX}
+\toprule
+\textbf{depno} & \textbf{departamento} & \textbf{nombre} & \textbf{apellidos} \\
+\midrule
+5 & Research & Franklin & Wong \\
+4 & Administration & Jennifer & Wallace \\
+1 & Headquarters & James & Borg \\
+9 & SinEmpleados & \texttt{NULL} & \texttt{NULL} \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 5]
+Número y nombre de los proyectos en los que algún empleado ha trabajado más de $10$ horas, junto con los datos del empleado (NSS, nombre, y departamento para el que trabaja).
+\end{enunciado}
+
+\begin{solucion}
+Se enlazan \rel{TRABAJAR}, \rel{PROYECTOS}, \rel{EMPLEADOS} y (mediante \sql{LEFT OUTER JOIN}) \rel{DEPARTAMENTOS} para mostrar tanto el código como el nombre del departamento del empleado.
+\begin{sqloracle}
+SELECT p.proyno, p.nombre AS proyecto, e.nss, e.nombre,
+       d.depno, d.nombre AS departamento
+FROM trabajar t
+JOIN proyectos p ON t.proyno = p.proyno
+JOIN empleados e ON t.nss = e.nss
+LEFT OUTER JOIN departamentos d ON e.depno = d.depno
+WHERE t.horas > 10;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (9 filas)]
+\begin{tabularx}{\linewidth}{llXlll}
+\toprule
+\textbf{proyno} & \textbf{proyecto} & \textbf{nss} & \textbf{nombre} & \textbf{depno} & \textbf{departamento} \\
+\midrule
+1 & ProductX & 123456789 & John & 5 & Research \\
+3 & ProductZ & 666884444 & Ramesh & 5 & Research \\
+1 & ProductX & 453453453 & Joyce & 5 & Research \\
+2 & ProductY & 453453453 & Joyce & 5 & Research \\
+30 & Newbenefits & 999887777 & Alicia & 4 & Administration \\
+10 & Computerization & 987987987 & Ahmad & 4 & Administration \\
+30 & Newbenefits & 987654321 & Jennifer & 4 & Administration \\
+20 & Reorganization & 987654321 & Jennifer & 4 & Administration \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $9$ filas totales (falta la fila de John Smith en el proyecto $3$ con $15$ horas).}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 6]
+Nombre y número de los proyectos que se localizan en el mismo lugar que el departamento que los gestiona.
+\end{enunciado}
+
+\begin{solucion}
+Se reúnen \rel{PROYECTOS} y \rel{LOCALIZACIONES} exigiendo igualdad tanto en el departamento gestor (\sql{p.depno = l.depno}) como en la ciudad (\sql{p.localidad = l.localidad}).
+\begin{sqloracle}
+SELECT DISTINCT p.nombre, p.proyno
+FROM proyectos p
+JOIN localizaciones l ON p.depno = l.depno
+                     AND p.localidad = l.localidad;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (6 filas)]
+\begin{tabularx}{\linewidth}{Xl}
+\toprule
+\textbf{nombre} & \textbf{proyno} \\
+\midrule
+ProductX & 1 \\
+ProductY & 2 \\
+ProductZ & 3 \\
+Computerization & 10 \\
+Reorganization & 20 \\
+Newbenefits & 30 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 7]
+Nombre, apellidos y salario de los empleados, junto con el de su supervisor.
+\end{enunciado}
+
+\begin{solucion}
+Se realiza una autorreunión sobre \rel{EMPLEADOS} (\sql{e.supernss = s.nss}). Con \sql{LEFT OUTER JOIN} se conservan también los empleados sin supervisor (\texttt{James Borg}, \texttt{Juan Alegre} y \texttt{Elena Gomez}).
+\begin{sqloracle}
+SELECT e.nombre, e.apellidos, e.salario,
+       s.nombre AS sup_nombre, s.apellidos AS sup_apellidos,
+       s.salario AS sup_salario
+FROM empleados e
+LEFT OUTER JOIN empleados s ON e.supernss = s.nss
+ORDER BY s.nss NULLS FIRST, e.nss;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (10 filas)]
+\begin{tabularx}{\linewidth}{llrlrl}
+\toprule
+\textbf{nombre} & \textbf{apellidos} & \textbf{salario} & \textbf{sup\_nombre} & \textbf{sup\_apellidos} & \textbf{sup\_salario} \\
+\midrule
+Elena & Gomez & 28000 & \texttt{NULL} & \texttt{NULL} & \texttt{NULL} \\
+James & Borg & 55000 & \texttt{NULL} & \texttt{NULL} & \texttt{NULL} \\
+Juan & Alegre & 55000 & \texttt{NULL} & \texttt{NULL} & \texttt{NULL} \\
+John & Smith & 30000 & Franklin & Wong & 40000 \\
+Joyce & English & 25000 & Franklin & Wong & 40000 \\
+Ramesh & Narayan & 38000 & Franklin & Wong & 40000 \\
+Franklin & Wong & 40000 & James & Borg & 55000 \\
+Jennifer & Wallace & 43000 & James & Borg & 55000 \\
+\bottomrule
+\end{tabularx}
+\smallskip\noindent\textit{Mostrando $8$ de $10$ filas totales (faltan Alicia Zelaya y Ahmad Jabbar, supervisados por Jennifer Wallace).}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 8]
+Proyectos en los cuales la media de horas trabajadas es mayor o igual que la de cualquier otro proyecto.
+\end{enunciado}
+
+\begin{solucion}
+Se agrupa por proyecto y se compara \sql{AVG(t.horas)} en el \sql{HAVING} frente al máximo de las medias calculadas en una vista en línea (equivalente a exigir que no exista otro proyecto con media estrictamente superior).
+\begin{sqloracle}[caption=Versión portable con vista en línea (MAX de medias)]
+SELECT p.proyno, p.nombre, AVG(t.horas) AS media_horas
+FROM proyectos p
+JOIN trabajar t ON p.proyno = t.proyno
+GROUP BY p.proyno, p.nombre
+HAVING AVG(t.horas) >= (
+    SELECT MAX(sub.media)
+    FROM (
+        SELECT AVG(horas) AS media
+        FROM trabajar
+        GROUP BY proyno
+    ) sub
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con NOT EXISTS en HAVING]
+SELECT p.proyno, p.nombre, AVG(t.horas) AS media_horas
+FROM proyectos p
+JOIN trabajar t ON p.proyno = t.proyno
+GROUP BY p.proyno, p.nombre
+HAVING NOT EXISTS (
+    SELECT 1
+    FROM trabajar t2
+    GROUP BY t2.proyno
+    HAVING AVG(t2.horas) > AVG(t.horas)
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{proyno} & \textbf{nombre} & \textbf{media\_horas} \\
+\midrule
+1 & ProductX & 26.25 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Modismos propios de Oracle: >= ALL y agregados anidados]
+En Oracle SQL puro también son válidas las formas \sql{HAVING AVG(t.horas) >= ALL (SELECT AVG(horas) FROM trabajar GROUP BY proyno)} y el anidamiento directo \sql{HAVING AVG(t.horas) = (SELECT MAX(AVG(horas)) FROM trabajar GROUP BY proyno)}, que el estándar SQL estricto y otros motores como SQLite no permiten sin subconsulta en el \sql{FROM}. Recuérdese además que Oracle no admite \sql{AS} en alias de tabla (\sql{FROM (...) sub}, nunca \sql{AS sub}).
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 9]
+Mostrar para cada departamento sus datos (nombre y número) así como el número de trabajadores y el salario medio del departamento.
+\end{enunciado}
+
+\begin{solucion}
+Para que aparezca \texttt{SinEmpleados} ($9$) con $0$ trabajadores es imprescindible usar \sql{LEFT OUTER JOIN} y contar por la clave no nula \sql{COUNT(e.nss)} (no \sql{COUNT(*)}).
+\begin{sqloracle}
+SELECT d.depno, d.nombre,
+       COUNT(e.nss) AS num_empleados,
+       ROUND(AVG(e.salario), 2) AS salario_medio
+FROM departamentos d
+LEFT OUTER JOIN empleados e ON d.depno = e.depno
+GROUP BY d.depno, d.nombre;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (4 filas)]
+\begin{tabularx}{\linewidth}{lXrr}
+\toprule
+\textbf{depno} & \textbf{nombre} & \textbf{num\_empleados} & \textbf{salario\_medio} \\
+\midrule
+1 & Headquarters & 1 & 55000.0 \\
+4 & Administration & 3 & 31000.0 \\
+5 & Research & 4 & 33250.0 \\
+9 & SinEmpleados & 0 & \texttt{NULL} \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[COUNT(*) frente a COUNT(e.nss) con LEFT JOIN]
+Con \sql{COUNT(*)}, la fila generada por \sql{LEFT OUTER JOIN} para \texttt{SinEmpleados} devolvería $1$ en lugar de $0$. Contar \sql{COUNT(e.nss)} ignora los \texttt{NULL} y devuelve exactamente $0$. Si se desea mostrar $0$ en lugar de \texttt{NULL} en el salario medio vacío, basta envolver con \sql{NVL(ROUND(AVG(e.salario), 2), 0)}.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 10]
+Mostrar el número de empleados de cada departamento en el que trabajan más de $3$ empleados.
+\end{enunciado}
+
+\begin{solucion}
+Se agrupa por departamento y se filtra el grupo mediante \sql{HAVING COUNT(e.nss) > 3}.
+\begin{sqloracle}
+SELECT d.depno, d.nombre, COUNT(e.nss) AS num_empleados
+FROM departamentos d
+JOIN empleados e ON d.depno = e.depno
+GROUP BY d.depno, d.nombre
+HAVING COUNT(e.nss) > 3;
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila)]
+\begin{tabularx}{\linewidth}{lXr}
+\toprule
+\textbf{depno} & \textbf{nombre} & \textbf{num\_empleados} \\
+\midrule
+5 & Research & 4 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 3 — Consulta 11]
+Número de los departamentos que llevan más proyectos que cualquier otro departamento de la empresa.
+\end{enunciado}
+
+\begin{solucion}
+Análogamente a la Consulta~8, se agrupa \rel{PROYECTOS} por \attr{depno} y se compara \sql{COUNT(*)} con el máximo por departamento.
+\begin{sqloracle}[caption=Versión portable con vista en línea]
+SELECT p.depno, COUNT(*) AS num_proyectos
+FROM proyectos p
+GROUP BY p.depno
+HAVING COUNT(*) >= (
+    SELECT MAX(sub.total_proy)
+    FROM (
+        SELECT COUNT(*) AS total_proy
+        FROM proyectos
+        GROUP BY depno
+    ) sub
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión alternativa con NOT EXISTS]
+SELECT p.depno, COUNT(*) AS num_proyectos
+FROM proyectos p
+GROUP BY p.depno
+HAVING NOT EXISTS (
+    SELECT 1
+    FROM proyectos p2
+    GROUP BY p2.depno
+    HAVING COUNT(*) > COUNT(p.proyno)
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lr}
+\toprule
+\textbf{depno} & \textbf{num\_proyectos} \\
+\midrule
+5 & 3 \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{solucion}[Limpieza tras la Sesión 3]
+Antes de ejecutar la Sesión~4 se eliminan las dos filas temporales insertadas al inicio de la Sesión~3 para restaurar el estado exacto de \texttt{i-todo.sql}:
+\begin{sqloracle}
+DELETE FROM empleados WHERE nss = '111222333';
+DELETE FROM departamentos WHERE depno = 9;
+\end{sqloracle}
+\end{solucion}
+
+% ============================================================================
+\section{Sesión 4: Consultas con cocientes y combinadas}
+% ============================================================================
+
+En las consultas de división relacional (cociente $R \div S$) se presentan dos formulaciones equivalentes verificadas entre sí:
+\begin{enumerate}
+  \item \textbf{Doble negación (\sql{NOT EXISTS} anidado)}: «no existe ningún elemento del divisor $S$ para el cual no exista relación con el candidato».
+  \item \textbf{Conteo de cardinalidades (\sql{GROUP BY ... HAVING COUNT(DISTINCT ...)})}: «el candidato está relacionado con tantos elementos distintos de $S$ como tamaño tiene $S$».
+\end{enumerate}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 4 — Consulta 1]
+Empleados (NSS) que trabajan en todos los proyectos de la empresa.
+\end{enunciado}
+
+\begin{solucion}
+Se plantea el cociente $\pi_{\attr{nss}, \attr{proyno}}(\rel{TRABAJAR}) \div \pi_{\attr{proyno}}(\rel{PROYECTOS})$.
+\begin{sqloracle}[caption=Versión 1: doble NOT EXISTS]
+SELECT e.nss
+FROM empleados e
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM proyectos p
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM trabajar t
+        WHERE t.nss = e.nss
+          AND t.proyno = p.proyno
+    )
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión 2: GROUP BY y HAVING COUNT(DISTINCT)]
+SELECT t.nss
+FROM trabajar t
+GROUP BY t.nss
+HAVING COUNT(DISTINCT t.proyno) = (
+    SELECT COUNT(*)
+    FROM proyectos
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas — AltMatch: True)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}: existen $6$ proyectos y el empleado con más proyectos es Franklin Wong con $4$).
+\end{resultado}
+
+\begin{notaoracle}[Caso límite con divisor vacío]
+Si la tabla \rel{PROYECTOS} estuviese vacía ($0$ proyectos), la versión con doble \sql{NOT EXISTS} devolvería todos los empleados (verdad vacua), mientras que \sql{GROUP BY ... HAVING COUNT(DISTINCT ...)} sobre \rel{TRABAJAR} devolvería $0$ filas. Con divisor no vacío ($6$ proyectos en \texttt{i-todo.sql}) ambas son idénticas.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 4 — Consulta 2]
+Departamentos que participan en todos los proyectos de la empresa.
+\end{enunciado}
+
+\begin{solucion}
+Un departamento $d$ participa en un proyecto $p$ cuando alguno de sus empleados ($e.\attr{depno} = d.\attr{depno}$) trabaja en $p$. Se formula mediante doble \sql{NOT EXISTS} y por conteo de proyectos distintos trabajados por empleados del departamento.
+\begin{sqloracle}[caption=Versión 1: doble NOT EXISTS]
+SELECT d.depno, d.nombre
+FROM departamentos d
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM proyectos p
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM trabajar t
+        JOIN empleados e ON t.nss = e.nss
+        WHERE e.depno = d.depno
+          AND t.proyno = p.proyno
+    )
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión 2: GROUP BY y HAVING COUNT(DISTINCT)]
+SELECT d.depno, d.nombre
+FROM departamentos d
+JOIN empleados e ON d.depno = e.depno
+JOIN trabajar t ON e.nss = t.nss
+GROUP BY d.depno, d.nombre
+HAVING COUNT(DISTINCT t.proyno) = (
+    SELECT COUNT(*)
+    FROM proyectos
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas — AltMatch: True)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}: ningún departamento abarca los $6$ proyectos; Research participa en $5$, Administration en $3$ y Headquarters en $1$).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 4 — Consulta 3]
+Proyectos en los que han participado todos los empleados del departamento $1$.
+\end{enunciado}
+
+\begin{solucion}
+El divisor es el subconjunto de \rel{EMPLEADOS} con \sql{depno = 1}. Se verifica por doble \sql{NOT EXISTS} y por conteo de empleados distintos del departamento $1$ asignados a cada proyecto.
+\begin{sqloracle}[caption=Versión 1: doble NOT EXISTS]
+SELECT p.proyno, p.nombre
+FROM proyectos p
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM empleados e
+    WHERE e.depno = 1
+      AND NOT EXISTS (
+          SELECT 1
+          FROM trabajar t
+          WHERE t.proyno = p.proyno
+            AND t.nss = e.nss
+      )
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión 2: GROUP BY y HAVING COUNT(DISTINCT)]
+SELECT p.proyno, p.nombre
+FROM proyectos p
+JOIN trabajar t ON p.proyno = t.proyno
+JOIN empleados e ON t.nss = e.nss
+WHERE e.depno = 1
+GROUP BY p.proyno, p.nombre
+HAVING COUNT(DISTINCT e.nss) = (
+    SELECT COUNT(*)
+    FROM empleados
+    WHERE depno = 1
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{proyno} & \textbf{nombre} \\
+\midrule
+20 & Reorganization \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Participación con 0 horas en i-todo.sql]
+El único empleado del departamento $1$ (\texttt{Headquarters}) es James Borg (\texttt{888665555}), cuya fila en \rel{TRABAJAR} es \texttt{('888665555', 20, 0)}. Como la restricción \sql{trab\_hr} permite \sql{horas >= 0}, consta como participante en el proyecto $20$.
+\end{notaoracle}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 4 — Consulta 4]
+Departamentos que llevan proyectos en todas las ciudades donde la empresa lleva proyectos.
+\end{enunciado}
+
+\begin{solucion}
+El divisor son las distintas localidades de \rel{PROYECTOS} (\texttt{Bellaire}, \texttt{Sugarland}, \texttt{Houston}, \texttt{Stafford}). Nótese el \sql{COUNT(DISTINCT localidad)} imprescindible en la segunda versión al repetirse ciudades en \rel{PROYECTOS}.
+\begin{sqloracle}[caption=Versión 1: doble NOT EXISTS]
+SELECT d.depno, d.nombre
+FROM departamentos d
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM proyectos p_ciudad
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM proyectos p_dep
+        WHERE p_dep.depno = d.depno
+          AND p_dep.localidad = p_ciudad.localidad
+    )
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión 2: GROUP BY y HAVING COUNT(DISTINCT)]
+SELECT d.depno, d.nombre
+FROM departamentos d
+JOIN proyectos p ON d.depno = p.depno
+GROUP BY d.depno, d.nombre
+HAVING COUNT(DISTINCT p.localidad) = (
+    SELECT COUNT(DISTINCT localidad)
+    FROM proyectos
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (0 filas — AltMatch: True)]
+Conjunto vacío ($0$ filas devueltas en \texttt{i-todo.sql}: existen $4$ ciudades de proyecto y el departamento Research solo lleva proyectos en $3$, faltándole \texttt{Stafford}).
+\end{resultado}
+
+% ----------------------------------------------------------------------------
+\begin{enunciado}[Sesión 4 — Consulta 5]
+Supervisores que sólo han participado en proyectos coordinados por su departamento.
+\end{enunciado}
+
+\begin{solucion}
+Se exige que el empleado: (1) sea supervisor (\sql{EXISTS} algún subordinado); (2) haya participado en algún proyecto (\sql{EXISTS} fila en \rel{TRABAJAR}); y (3) no exista ningún proyecto en el que trabaje cuyo departamento coordinador difiera de su propio departamento (\sql{p.depno <> e.depno OR e.depno IS NULL}). Se acompaña de la formulación alternativa con diferencia de conjuntos (\sql{MINUS}).
+\begin{sqloracle}[caption=Versión 1: combinación de EXISTS y NOT EXISTS]
+SELECT e.nss, e.nombre, e.apellidos
+FROM empleados e
+WHERE EXISTS (
+    SELECT 1
+    FROM empleados sub
+    WHERE sub.supernss = e.nss
+)
+  AND EXISTS (
+    SELECT 1
+    FROM trabajar t
+    WHERE t.nss = e.nss
+)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM trabajar t
+    JOIN proyectos p ON t.proyno = p.proyno
+    WHERE t.nss = e.nss
+      AND (p.depno <> e.depno OR e.depno IS NULL)
+);
+\end{sqloracle}
+\begin{sqloracle}[caption=Versión 2: diferencia de conjuntos con MINUS]
+SELECT e.nss, e.nombre, e.apellidos
+FROM empleados e
+WHERE e.nss IN (
+    SELECT sub.supernss
+    FROM empleados sub
+    WHERE sub.supernss IS NOT NULL
+)
+  AND e.nss IN (
+    SELECT t.nss
+    FROM trabajar t
+    MINUS
+    SELECT t.nss
+    FROM trabajar t
+    JOIN proyectos p ON t.proyno = p.proyno
+    JOIN empleados e2 ON t.nss = e2.nss
+    WHERE p.depno <> e2.depno OR e2.depno IS NULL
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{resultado}[Salida verificada en EMPLEADOS (1 fila — AltMatch: True)]
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{nss} & \textbf{nombre} & \textbf{apellidos} \\
+\midrule
+888665555 & James & Borg \\
+\bottomrule
+\end{tabularx}
+\end{resultado}
+
+\begin{notaoracle}[Descarte de los otros supervisores en i-todo.sql]
+En \texttt{i-todo.sql} existen $3$ supervisores: Franklin Wong (dep.~$5$, pero trabaja también en los proyectos $10$ del dep.~$4$ y $20$ del dep.~$1$), Jennifer Wallace (dep.~$4$, pero trabaja en el proyecto $20$ del dep.~$1$) y James Borg (dep.~$1$, que únicamente figura en el proyecto $20$, coordinado por el dep.~$1$). Si se omitiera \sql{EXISTS (SELECT 1 FROM trabajar ...)}, también se aceptaría a un supervisor sin ningún proyecto asignado (verdad vacua).
+\end{notaoracle}

@@ -1,0 +1,22 @@
+# Artefactos de compilación LaTeX
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Resultados efímeros de tests y staging CI (NO ignorar tests/data/empleados.db)
+tests/results/
+ddl_tests.db
+_main_sync/

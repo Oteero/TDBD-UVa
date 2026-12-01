@@ -1,0 +1,70 @@
+name: SQL Tests & Metrics
+
+on:
+  push:
+    branches:
+      - laboratorio-sql
+  pull_request:
+    branches:
+      - laboratorio-sql
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-sql-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout laboratorio-sql
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || 'laboratorio-sql' }}
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run DML tests (SQLite3)
+        run: python scripts/test_runner_sql.py --dml
+
+      - name: Run DDL tests (SQLite3)
+        run: python scripts/test_runner_sql.py --ddl
+
+      - name: Update metrics and badges in laboratorio-sql README
+        run: python scripts/update_readme_metrics.py --files README.md
+
+      - name: Commit updated README in laboratorio-sql
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "chore(ci): actualizar resultados SQL en laboratorio-sql [skip ci]"
+            git push origin HEAD:laboratorio-sql
+          fi
+
+      - name: Checkout main for metrics sync
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _main_sync
+
+      - name: Update metrics and badges in main README
+        if: github.event_name != 'pull_request'
+        run: python scripts/update_readme_metrics.py --files _main_sync/README.md
+
+      - name: Commit synced README in main
+        if: github.event_name != 'pull_request'
+        working-directory: _main_sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "chore(ci): sincronizar métricas y badges SQL en main [skip ci]"
+            git push origin HEAD:main
+          fi

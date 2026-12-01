@@ -1,0 +1,297 @@
+\chapter{Manipulación y Consulta de Datos (SQL DML)}
+
+Este capítulo reúne la sintaxis y semántica completa del lenguaje de manipulación de datos (DML) en Oracle SQL: consultas sobre una o varias tablas, lógica trivaluada del valor nulo, agregación, subconsultas, operadores conjuntistas, el patrón de división relacional y las sentencias de modificación de contenido.
+
+% ============================================================================
+\section{Consultas básicas: \sql{SELECT}, proyección, alias y \sql{DISTINCT}}
+% ============================================================================
+
+La sentencia \sql{SELECT} sigue una estructura declarativa cuyas cláusulas principales aparecen en el orden sintáctico siguiente:
+
+\begin{sqloracle}[caption={Estructura general de una consulta SELECT en Oracle}]
+SELECT [DISTINCT] lista_columnas_o_expresiones
+FROM tabla1 [alias1], tabla2 [alias2], ...
+[WHERE condicion_de_tupla]
+[GROUP BY atributos_de_agrupacion]
+[HAVING condicion_de_grupo]
+[ORDER BY expresion [ASC | DESC], ...];
+\end{sqloracle}
+
+\begin{itemize}
+  \item \textbf{Proyección y expresiones}: se enumeran los atributos deseados o \sql{*} para proyectar todas las columnas. Pueden incluirse operaciones aritméticas (\sql{+}, \sql{-}, \sql{*}, \sql{/}) sobre columnas numéricas.
+  \item \textbf{Alias de columna y de tabla}: una columna puede renombrarse con \sql{AS alias} (o simplemente un espacio). Las tablas también admiten un alias tras su nombre en el \sql{FROM}, muy útil para abreviar consultas y obligatorio en autorreuniones.
+  \item \textbf{Eliminación de duplicados (\sql{DISTINCT})}: SQL opera por defecto sobre multiconjuntos; añadir \sql{DISTINCT} elimina las tuplas repetidas en el resultado.
+  \item \textbf{Ordenación (\sql{ORDER BY})}: ordena la salida de forma ascendente (\sql{ASC}, por defecto) o descendente (\sql{DESC}) según uno o varios criterios.
+\end{itemize}
+
+\begin{sqloracle}[caption={Proyección, aritmética, alias, DISTINCT y ORDER BY}]
+-- Proyección con expresión aritmética y alias de columna/tabla
+SELECT e.nss, e.nombre AS empleado, e.salario * 0.90 AS salario_reducido
+FROM empleados e
+ORDER BY e.salario DESC, e.nss ASC;
+
+-- Eliminación de localidades duplicadas en proyectos
+SELECT DISTINCT localidad
+FROM proyectos
+ORDER BY localidad;
+\end{sqloracle}
+
+\begin{notaoracle}[Alias de tabla y comillas en Oracle]
+En Oracle \textbf{no debe escribirse \sql{AS} en los alias de tabla} dentro del \sql{FROM} (escriba \sql{FROM empleados e}, nunca \sql{FROM empleados AS e}, ya que provoca error de sintaxis \texttt{ORA-00933}). Asimismo, los literales de cadena van entre \textbf{comillas simples} (\sql{'Research'}), mientras que las comillas dobles (\sql{"Salario Neto"}) se reservan para alias que contienen espacios o caracteres especiales.
+\end{notaoracle}
+
+% ============================================================================
+\section{Filtros \sql{WHERE}, lógica trivaluada \sql{NULL} y operadores}
+% ============================================================================
+
+La cláusula \sql{WHERE} selecciona únicamente las tuplas para las que el predicado se evalúa a \textbf{verdadero} (\texttt{TRUE}). Los predicados pueden combinarse con \sql{NOT}, \sql{AND} y \sql{OR} (orden de precedencia: paréntesis, \sql{NOT}, \sql{AND}, \sql{OR}).
+
+\subsection{Lógica trivaluada y manejo de \sql{NULL}}
+
+El valor \sql{NULL} representa ausencia de valor o valor desconocido. En presencia de nulos, SQL aplica una \textbf{lógica trivaluada} (\texttt{TRUE}, \texttt{FALSE}, \texttt{UNKNOWN}), resumida en la tabla~\ref{tab:logica_trivaluada}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tablas de verdad de la lógica trivaluada en SQL (\texttt{T}: True, \texttt{F}: False, \texttt{U}: Unknown).}
+  \label{tab:logica_trivaluada}
+  \begin{tabular}{@{}c c | c c | c@{}}
+    \toprule
+    $A$ & $B$ & $A \text{ AND } B$ & $A \text{ OR } B$ & $\text{NOT } A$ \\
+    \midrule
+    \texttt{T} & \texttt{U} & \texttt{U} & \texttt{T} & \texttt{F} \\
+    \texttt{F} & \texttt{U} & \texttt{F} & \texttt{U} & \texttt{T} \\
+    \texttt{U} & \texttt{U} & \texttt{U} & \texttt{U} & \texttt{U} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Cualquier comparación con \sql{NULL} mediante operadores relacionales (\sql{=}, \sql{<>}, \sql{<}, \sql{>}) devuelve \texttt{UNKNOWN} (nunca \texttt{TRUE}), por lo que la tupla queda descartada por el \sql{WHERE}. Para comprobar si un atributo es nulo es obligatorio usar \sql{IS NULL} o \sql{IS NOT NULL}.
+
+\subsection{Operadores \sql{IN}, \sql{BETWEEN}, \sql{LIKE} y manejo de fechas}
+
+\begin{itemize}
+  \item \sql{IN (v1, v2, ...)}: comprueba pertenencia a un conjunto discreto de valores.
+  \item \sql{BETWEEN a AND b}: comprueba pertenencia a un rango cerrado $[a, b]$ (extremos incluidos).
+  \item \sql{LIKE 'patron'}: compara cadenas usando los comodines \texttt{\%} (cero o más caracteres cualesquiera) y \texttt{\_} (exactamente un carácter).
+  \item \textbf{Fechas en Oracle}: las funciones \sql{TO\_CHAR(fecha, formato)} y \sql{TO\_DATE(cadena, formato)} convierten entre fechas y texto sin depender del formato de sesión (\sql{NLS\_DATE\_FORMAT}); la tabla ficticia \sql{DUAL} permite consultar \sql{SYSDATE}.
+\end{itemize}
+
+\begin{sqloracle}[caption={Filtros WHERE con NULL, IN, BETWEEN, LIKE y fechas}]
+-- Comprobación correcta de nulos
+SELECT nss, nombre FROM empleados WHERE supernss IS NULL;
+SELECT nombre FROM empleados WHERE fnac IS NOT NULL;
+
+-- Conjuntos, rangos y patrones
+SELECT nss, nombre FROM empleados WHERE depno IN (1, 4);
+SELECT nss, nombre FROM empleados WHERE salario BETWEEN 25000 AND 40000;
+SELECT nss, nombre FROM empleados WHERE direccion LIKE '%Houston%';
+
+-- Fechas con formato explícito en Oracle
+SELECT nss, TO_CHAR(fnac, 'DD-MM-YYYY') AS nacimiento
+FROM empleados
+WHERE fnac > TO_DATE('31-12-1960', 'DD-MM-YYYY');
+
+SELECT SYSDATE FROM dual;
+\end{sqloracle}
+
+% ============================================================================
+\section{Reuniones (joins) entre varias tablas}
+% ============================================================================
+
+Para combinar tuplas relacionadas de dos o más tablas existen dos sintaxis equivalentes en Oracle para las reuniones internas, además de las variantes externas propias de la sintaxis ANSI.
+
+\begin{itemize}
+  \item \textbf{Reunión implícita (sintaxis clásica)}: se listan las tablas en el \sql{FROM} separadas por comas y se especifica la condición de enlace en el \sql{WHERE} (si se omite la condición, se produce un producto cartesiano).
+  \item \textbf{\sql{INNER JOIN ... ON}}: separa explícitamente la condición de reunión de los filtros de selección en el \sql{WHERE}.
+  \item \textbf{Reuniones externas (\sql{LEFT}, \sql{RIGHT}, \sql{FULL OUTER JOIN})}: conservan las tuplas sin correspondencia de la tabla izquierda, derecha o de ambas, rellenando con \sql{NULL} las columnas sin pareja.
+  \item \textbf{Autorreunión (\textit{self-join})}: reúne una tabla consigo misma usando dos alias distintos, indispensable para consultar la jerarquía de supervisión en \rel{EMPLEADOS}.
+\end{itemize}
+
+\begin{sqloracle}[caption={Reuniones implícitas, explícitas, externas y autorreunión}]
+-- 1. Reunión implícita en WHERE (empleados de Administration)
+SELECT e.nombre, e.apellidos
+FROM empleados e, departamentos d
+WHERE e.depno = d.depno AND d.nombre = 'Administration';
+
+-- 2. Reunión explícita INNER JOIN (equivalente a la anterior)
+SELECT e.nss, e.nombre, d.depno, d.nombre AS departamento
+FROM empleados e
+INNER JOIN departamentos d ON e.depno = d.depno;
+
+-- 3. Reunión externa LEFT OUTER JOIN: empleados y sus familiares (si los tienen)
+SELECT e.nss, e.nombre AS empleado, f.nombre AS familiar, f.relacion
+FROM empleados e
+LEFT OUTER JOIN familiares f ON e.nss = f.nss;
+
+-- 4. Autorreunión: cada empleado junto al nombre de su supervisor directo
+SELECT e.nombre AS empleado, s.nombre AS supervisor
+FROM empleados e
+LEFT OUTER JOIN empleados s ON e.supernss = s.nss;
+\end{sqloracle}
+
+\begin{notaoracle}[Operador clásico \sql{(+)} y \sql{FULL OUTER JOIN}]
+En scripts antiguos de Oracle aparece el operador propietario \sql{(+)} en el \sql{WHERE} para expresar reuniones externas (por ejemplo, \sql{e.supernss = s.nss(+)}). Se recomienda emplear siempre la sintaxis estándar \sql{LEFT/RIGHT/FULL OUTER JOIN}, más legible y la única que permite \sql{FULL OUTER JOIN} directamente.
+\end{notaoracle}
+
+% ============================================================================
+\section{Agrupación (\sql{GROUP BY} / \sql{HAVING}) y funciones agregadas}
+% ============================================================================
+
+Las funciones de agregación calculan un único valor a partir de un conjunto de filas: \sql{COUNT(*)} (cuenta todas las filas, incluso con nulos), \sql{COUNT(col)} / \sql{COUNT(DISTINCT col)}, \sql{SUM}, \sql{AVG}, \sql{MAX} y \sql{MIN}. Todas ellas, salvo \sql{COUNT(*)}, ignoran los valores \sql{NULL}.
+
+Cuando se combinan con \sql{GROUP BY}, las filas filtradas previamente por el \sql{WHERE} se agrupan según los atributos indicados y las funciones agregadas se evalúan por grupo. Posteriormente, \sql{HAVING} filtra los grupos completos que cumplen la condición agregada.
+
+\begin{sqloracle}[caption={Uso combinado de WHERE, GROUP BY y HAVING}]
+-- Salario medio por departamento, mostrando solo los que superan 33000
+SELECT depno, AVG(salario) AS salario_medio
+FROM empleados
+GROUP BY depno
+HAVING AVG(salario) > 33000;
+
+-- Total de horas por proyecto para empleadas que trabajan en más de un proyecto
+SELECT nss, SUM(horas) AS total_horas
+FROM trabajar
+WHERE nss IN (SELECT nss FROM empleados WHERE sexo = 'm')
+GROUP BY nss
+HAVING COUNT(*) > 1;
+\end{sqloracle}
+
+\begin{notaoracle}[Reglas de \sql{GROUP BY} y \sql{HAVING} en Oracle]
+\begin{enumerate}
+  \item Toda columna que aparezca en el \sql{SELECT} fuera de una función agregada debe figurar exactamente igual en el \sql{GROUP BY}.
+  \item En Oracle \textbf{no} pueden usarse alias definidos en el \sql{SELECT} dentro de \sql{GROUP BY} ni de \sql{HAVING}, porque el \sql{SELECT} se evalúa lógicamente después de agrupar (\sql{FROM} $\to$ \sql{WHERE} $\to$ \sql{GROUP BY} $\to$ \sql{HAVING} $\to$ \sql{SELECT} $\to$ \sql{ORDER BY}).
+\end{enumerate}
+\end{notaoracle}
+
+% ============================================================================
+\section{Subconsultas (consultas anidadas)}
+% ============================================================================
+
+Una subconsulta es una sentencia \sql{SELECT} encerrada entre paréntesis dentro de otra consulta (habitualmente en \sql{WHERE} o \sql{HAVING}).
+
+\begin{itemize}
+  \item \textbf{Subconsultas escalares}: devuelven una sola fila y una sola columna; se comparan con \sql{=}, \sql{<>}, \sql{>}, \sql{<}, \sql{>=}, \sql{<=}. Si devuelven más de una fila, Oracle lanza el error \texttt{ORA-01427}.
+  \item \textbf{Subconsultas multifila (\sql{IN}, \sql{NOT IN}, \sql{ANY}/\sql{SOME}, \sql{ALL})}: comparan un valor frente a todo un conjunto de valores. Por ejemplo, \sql{salario > ALL (...)} equivale a superar al máximo del conjunto (siempre que no contenga \sql{NULL}), mientras que \sql{salario > ANY (...)} equivale a superar al mínimo.
+  \item \textbf{Subconsultas correlacionadas (\sql{EXISTS} / \sql{NOT EXISTS})}: hacen referencia a una columna de la consulta externa y se evalúan por cada tupla candidata de la misma. \sql{EXISTS} devuelve \texttt{TRUE} si la subconsulta produce al menos una tupla.
+\end{itemize}
+
+\begin{sqloracle}[caption={Subconsultas escalares, cuantificadas y correlacionadas}]
+-- Escalar: empleados con salario superior a la media de la empresa
+SELECT nombre, salario
+FROM empleados
+WHERE salario > (SELECT AVG(salario) FROM empleados);
+
+-- Cuantificada ALL: ganan más que todos los empleados del departamento 5
+SELECT nombre
+FROM empleados
+WHERE salario > ALL (SELECT salario FROM empleados WHERE depno = 5);
+
+-- Correlacionada con EXISTS: empleados que tienen alguna hija
+SELECT e.nombre
+FROM empleados e
+WHERE EXISTS (
+  SELECT 1 FROM familiares f
+  WHERE f.nss = e.nss AND f.relacion = 'hija'
+);
+\end{sqloracle}
+
+\begin{notaoracle}[La trampa de \sql{NOT IN} frente a valores \sql{NULL}]
+Si una subconsulta usada con \sql{NOT IN} devuelve al menos un \sql{NULL}, el predicado completo se evalúa a \texttt{UNKNOWN} para todas las filas y la consulta devuelve cero resultados (porque $x \neq \text{\sql{NULL}}$ es \texttt{UNKNOWN}). Por ejemplo, para hallar empleados que no son supervisores de nadie, \sql{WHERE nss NOT IN (SELECT supernss FROM empleados)} devolverá vacío por el jefe sin supervisor (\sql{supernss IS NULL}). Para evitarlo debe filtrarse \sql{WHERE supernss IS NOT NULL} o utilizar \sql{NOT EXISTS}.
+\end{notaoracle}
+
+% ============================================================================
+\section{Operaciones conjuntistas en Oracle}
+% ============================================================================
+
+Los operadores de conjuntos combinan los resultados de dos consultas compatibles en esquema (igual número de columnas y tipos compatibles). Por defecto eliminan duplicados (salvo \sql{UNION ALL}):
+
+\begin{itemize}
+  \item \sql{UNION} / \sql{UNION ALL}: unión de tuplas (eliminando o conservando duplicados).
+  \item \sql{INTERSECT}: tuplas presentes en ambos resultados.
+  \item \sql{MINUS}: diferencia conjuntista (tuplas presentes en la primera consulta y ausentes en la segunda).
+\end{itemize}
+
+\begin{sqloracle}[caption={Operadores de conjuntos en Oracle}]
+-- Empleados que trabajan en el departamento 4 o en el 5
+SELECT nss, nombre FROM empleados WHERE depno = 4
+UNION
+SELECT nss, nombre FROM empleados WHERE depno = 5;
+
+-- Empleados que NO tienen ningún familiar registrado (diferencia con MINUS)
+SELECT nss FROM empleados
+MINUS
+SELECT nss FROM familiares;
+\end{sqloracle}
+
+\begin{notaoracle}[\sql{MINUS} frente al estándar \sql{EXCEPT}]
+En Oracle, el operador de diferencia de conjuntos es \sql{MINUS} y \textbf{no} \sql{EXCEPT} (aunque algunas versiones recientes a partir de Oracle 21c han incorporado \sql{EXCEPT}, en Oracle 11g/19c de laboratorio debe usarse siempre \sql{MINUS}).
+\end{notaoracle}
+
+% ============================================================================
+\section{El patrón de división o cociente relacional en SQL}
+% ============================================================================
+
+SQL no dispone de un operador nativo para la división relacional ($\div$). Un ejemplo clásico es: \textit{«Obtener los empleados que trabajan en todos los proyectos»}. Existen dos patrones idiomáticos en Oracle SQL para resolver cualquier consulta de cuantificación universal ($\forall$).
+
+\subsection{Patrón 1: Doble \sql{NOT EXISTS}}
+
+Se reformula la cuantificación universal mediante doble negación lógica ($\forall p\, P(p) \equiv \neg\exists p\, \neg P(p)$): \textit{«Empleados para los que NO existe ningún proyecto en el que NO trabajen»}.
+
+\begin{sqloracle}[caption={División relacional mediante doble NOT EXISTS}]
+SELECT e.nss, e.nombre, e.apellidos
+FROM empleados e
+WHERE NOT EXISTS (
+  SELECT p.proyno
+  FROM proyectos p
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM trabajar t
+    WHERE t.nss = e.nss AND t.proyno = p.proyno
+  )
+);
+\end{sqloracle}
+
+\subsection{Patrón 2: Agrupación y conteo (\sql{GROUP BY ... HAVING COUNT(DISTINCT ...)})}
+
+Alternativamente, se cuenta en cuántos proyectos distintos trabaja cada empleado y se exige que coincida con el número total de proyectos de referencia:
+
+\begin{sqloracle}[caption={División relacional mediante GROUP BY y HAVING COUNT(DISTINCT ...)}]
+SELECT t.nss
+FROM trabajar t
+GROUP BY t.nss
+HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos);
+\end{sqloracle}
+
+\begin{notaoracle}[Comparación entre ambos patrones de cociente]
+\begin{itemize}
+  \item Si el divisor es un subconjunto (por ejemplo, \textit{«todos los proyectos del departamento 5»}), en el patrón de doble \sql{NOT EXISTS} basta añadir \sql{WHERE p.depno = 5} en la subconsulta intermedia; en el patrón de conteo es imprescindible filtrar también las filas de \rel{TRABAJAR} mediante un \sql{JOIN} o \sql{WHERE t.proyno IN (SELECT proyno FROM proyectos WHERE depno = 5)} antes de agrupar.
+  \item Si el conjunto divisor estuviera vacío, el patrón de doble \sql{NOT EXISTS} devolvería todos los empleados (verdadero por vacuidad), mientras que el de \sql{GROUP BY} sobre \rel{TRABAJAR} devolvería cero filas.
+\end{itemize}
+\end{notaoracle}
+
+% ============================================================================
+\section{Modificación de contenido: \sql{INSERT}, \sql{UPDATE} y \sql{DELETE}}
+% ============================================================================
+
+Las sentencias DML de escritura permiten insertar nuevas tuplas, modificar valores existentes o eliminar filas respetando siempre las restricciones de integridad activas.
+
+\begin{sqloracle}[caption={Sentencias INSERT, UPDATE y DELETE en Oracle}]
+-- 1. INSERT especificando lista de columnas y conversión explícita de fecha
+INSERT INTO empleados (nss, nombre, apellidos, fnac, sexo, salario, depno)
+VALUES ('999999991', 'Luis', 'Arranz Sanz', TO_DATE('20-05-1998', 'DD-MM-YYYY'), 'h', 28000, 5);
+
+-- 2. INSERT a partir de una subconsulta
+INSERT INTO trabajar (nss, proyno, horas)
+SELECT nss, 20, 5.0
+FROM empleados
+WHERE depno = 1 AND nss NOT IN (SELECT nss FROM trabajar WHERE proyno = 20);
+
+-- 3. UPDATE con filtro WHERE (omitir WHERE actualiza toda la tabla)
+UPDATE empleados
+SET supernss = '123456789'
+WHERE depno = 1 AND nss <> '123456789';
+
+-- 4. DELETE selectivo (DELETE FROM tabla; sin WHERE vacía toda la tabla)
+DELETE FROM familiares
+WHERE nss = '999999991';
+\end{sqloracle}

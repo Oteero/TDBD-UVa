@@ -1,0 +1,330 @@
+\chapter{Definición de Datos, Restricciones, Vistas y Disparadores en Oracle}
+
+En este capítulo se describen los elementos del lenguaje de definición de datos (DDL), el control de transacciones, las vistas, el control de acceso discrecional y la programación de disparadores (\textit{triggers}) en PL/SQL adaptados específicamente a Oracle.
+
+% ============================================================================
+\section{Tipos de datos en Oracle}
+% ============================================================================
+
+Cada columna de una tabla debe declararse con un tipo de dato que determina el dominio de valores válidos y su representación interna. La tabla~\ref{tab:tipos_oracle} recoge los tipos fundamentales de Oracle utilizados en el laboratorio frente al estándar SQL.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Principales tipos de datos en Oracle SQL y equivalencias estándar.}
+  \label{tab:tipos_oracle}
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \textbf{Tipo Oracle} & \textbf{Estándar SQL} & \textbf{Uso y observaciones} \\
+    \midrule
+    \sql{VARCHAR2(n)} & \sql{VARCHAR(n)} & Cadena de caracteres de longitud variable hasta \texttt{n} bytes/caracteres (tipo recomendado en Oracle). \\
+    \sql{CHAR(n)} & \sql{CHAR(n)} & Cadena de longitud fija \texttt{n} (se rellena con espacios a la derecha). \\
+    \sql{NUMBER(p)} / \sql{NUMBER(p,s)} & \sql{NUMERIC(p,s)}, \sql{DECIMAL(p,s)} & Números exactos de hasta \texttt{p} dígitos totales y \texttt{s} decimales (\sql{INTEGER} y \sql{SMALLINT} equivalen a \sql{NUMBER(38)}). \\
+    \sql{DATE} & \sql{DATE} & Almacena fecha y hora (año, mes, día, hora, minuto y segundo). \\
+    \sql{CLOB} / \sql{BLOB} & \sql{CLOB} / \sql{BLOB} & Objetos grandes de texto o binarios (hasta 4\,GB); \sql{RAW(n)} para datos binarios pequeños (hasta 2000\,B). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{notaoracle}[Dominios y tipo \sql{BOOLEAN}]
+Oracle no soporta la sentencia estándar \sql{CREATE DOMAIN} para definir tipos reutilizables con restricciones \sql{CHECK}; en su lugar, las restricciones de dominio se declaran en cada columna o tabla. Asimismo, en tablas SQL de Oracle clásicos (hasta la versión 21c) no existe el tipo \sql{BOOLEAN} de columna, representándose habitualmente con \sql{VARCHAR2(1)} o \sql{NUMBER(1)} restringidos con \sql{CHECK}.
+\end{notaoracle}
+
+% ============================================================================
+\section{Creación, modificación y eliminación de tablas}
+% ============================================================================
+
+\subsection{Creación de tablas (\sql{CREATE TABLE})}
+
+La sentencia \sql{CREATE TABLE} define la estructura de la tabla, los valores por defecto (\sql{DEFAULT}) y las restricciones de integridad, que pueden declararse en línea (sobre una columna) o a nivel de tabla (preferiblemente nombradas mediante \sql{CONSTRAINT nombre}).
+
+\begin{sqloracle}[caption={Creación de tablas y resolución de dependencias circulares en c-base.sql}]
+CREATE TABLE empleados (
+  nombre    VARCHAR2(15) NOT NULL,
+  apellidos VARCHAR2(30) NOT NULL,
+  nss       VARCHAR2(9),
+  fnac      DATE,
+  direccion VARCHAR2(35),
+  sexo      VARCHAR2(1),
+  salario   NUMBER(8),
+  supernss  VARCHAR2(9),
+  depno     NUMBER(2),
+  CONSTRAINT emp_cp   PRIMARY KEY (nss),
+  CONSTRAINT emp_sx   CHECK (sexo IN ('h', 'm')),
+  CONSTRAINT emp_sl   CHECK (salario > 0),
+  CONSTRAINT emp_fk_1 FOREIGN KEY (supernss) REFERENCES empleados(nss)
+);
+
+CREATE TABLE departamentos (
+  nombre  VARCHAR2(15) NOT NULL,
+  depno   NUMBER(2),
+  jefenss VARCHAR2(9),
+  fjefe   DATE,
+  CONSTRAINT dep_cp PRIMARY KEY (depno),
+  CONSTRAINT dep_fk FOREIGN KEY (jefenss) REFERENCES empleados(nss)
+);
+
+-- La clave ajena emp_fk_2 se añade después porque DEPARTAMENTOS aún no existía
+ALTER TABLE empleados
+  ADD CONSTRAINT emp_fk_2 FOREIGN KEY (depno) REFERENCES departamentos(depno);
+\end{sqloracle}
+
+\subsection{Modificación de tablas (\sql{ALTER TABLE})}
+
+\sql{ALTER TABLE} permite evolucionar el esquema sin recrear la tabla: añadir o eliminar columnas, modificar tipos o valores por defecto y añadir, eliminar o desactivar restricciones.
+
+\begin{sqloracle}[caption={Operaciones habituales con ALTER TABLE en Oracle}]
+-- Añadir una nueva columna con valor por defecto
+ALTER TABLE empleados ADD (telefono VARCHAR2(12) DEFAULT '000000000');
+
+-- Modificar el tamaño o nulabilidad de una columna
+ALTER TABLE empleados MODIFY (direccion VARCHAR2(100));
+ALTER TABLE empleados MODIFY (salario NUMBER(8) NOT NULL);
+
+-- Añadir y eliminar restricciones con nombre
+ALTER TABLE empleados ADD CONSTRAINT emp_sal_min CHECK (salario >= 1000);
+ALTER TABLE empleados DROP CONSTRAINT emp_sal_min;
+
+-- Eliminar una columna
+ALTER TABLE empleados DROP COLUMN telefono;
+\end{sqloracle}
+
+\subsection{Eliminación de tablas (\sql{DROP TABLE})}
+
+\sql{DROP TABLE} borra tanto los datos como la definición de la tabla del catálogo. Si existen claves ajenas en otras tablas que referencian a la tabla que se desea eliminar, Oracle rechaza el borrado salvo que se añada \sql{CASCADE CONSTRAINTS}:
+
+\begin{sqloracle}[caption={Borrado de tablas en Oracle}]
+DROP TABLE empleados;                      -- Falla si otra tabla tiene FK hacia ella
+DROP TABLE empleados CASCADE CONSTRAINTS;  -- Elimina también las FK entrantes
+\end{sqloracle}
+
+\begin{notaoracle}[Ausencia de \sql{RESTRICT} en Oracle]
+A diferencia del estándar SQL (\sql{DROP TABLE ... RESTRICT | CASCADE}), Oracle no admite la palabra clave \sql{RESTRICT}: su comportamiento por defecto ya es restrictivo. Para forzar el borrado eliminando las restricciones de clave ajena dependientes debe usarse explícitamente \sql{CASCADE CONSTRAINTS}.
+\end{notaoracle}
+
+% ============================================================================
+\section{Restricciones de integridad}
+% ============================================================================
+
+Oracle permite garantizar la calidad y consistencia de los datos mediante cinco tipos principales de restricciones declarativas:
+
+\begin{itemize}
+  \item \sql{PRIMARY KEY}: identifica unívocamente cada tupla; implica unicidad y obligatoriedad (\sql{NOT NULL}).
+  \item \sql{UNIQUE}: exige que los valores no nulos de la columna (o combinación de columnas) no se repitan.
+  \item \sql{NOT NULL}: prohíbe el valor nulo en la columna.
+  \item \sql{CHECK (condicion)}: impone un predicado lógico sobre los atributos de cada tupla individual (no puede contener subconsultas ni llamadas a \sql{SYSDATE}).
+  \item \sql{FOREIGN KEY ... REFERENCES ...}: garantiza la integridad referencial respecto a una \sql{PRIMARY KEY} o \sql{UNIQUE} de la tabla padre.
+\end{itemize}
+
+\subsection{Políticas de borrado en claves ajenas y comprobación diferida}
+
+Por defecto, Oracle impide eliminar o modificar en la tabla padre una clave primaria que esté referenciada por alguna tupla hija (\textit{no action}). Al definir una \sql{FOREIGN KEY} en Oracle pueden especificarse dos acciones automáticas ante \sql{DELETE} sobre la tabla padre:
+
+\begin{itemize}
+  \item \sql{ON DELETE CASCADE}: elimina automáticamente las tuplas hijas que referencian a la tupla borrada.
+  \item \sql{ON DELETE SET NULL}: asigna \sql{NULL} a la clave ajena de las tuplas hijas afectadas.
+\end{itemize}
+
+Cuando dos tablas se referencian mutuamente (como \rel{EMPLEADOS} y \rel{DEPARTAMENTOS} al insertar el primer empleado y su departamento), las restricciones pueden declararse diferibles (\sql{DEFERRABLE INITIALLY DEFERRED}) para que Oracle retrase la verificación hasta el \sql{COMMIT}:
+
+\begin{sqloracle}[caption={Claves ajenas con acción de borrado y comprobación diferida}]
+CREATE TABLE familiares (
+  nss      VARCHAR2(9),
+  nombre   VARCHAR2(15),
+  sexo     VARCHAR2(1),
+  fnac     DATE,
+  relacion VARCHAR2(10),
+  CONSTRAINT fam_cp PRIMARY KEY (nss, nombre),
+  CONSTRAINT fam_fk FOREIGN KEY (nss) REFERENCES empleados(nss)
+    ON DELETE CASCADE
+);
+
+-- Ejemplo de restricción diferible hasta COMMIT (referencia circular)
+ALTER TABLE empleados DROP CONSTRAINT emp_fk_2;
+ALTER TABLE empleados ADD CONSTRAINT emp_fk_2
+  FOREIGN KEY (depno) REFERENCES departamentos(depno)
+  DEFERRABLE INITIALLY DEFERRED;
+\end{sqloracle}
+
+\begin{notaoracle}[Cláusulas estándar NO soportadas por Oracle]
+En el estándar SQL existen construcciones que \textbf{NO existen en Oracle} y producen error de sintaxis si se utilizan:
+\begin{enumerate}
+  \item \sql{ON UPDATE CASCADE} y \sql{ON UPDATE SET NULL} / \sql{SET DEFAULT}: Oracle no propaga actualizaciones de clave primaria en \sql{FOREIGN KEY}.
+  \item \sql{ON DELETE SET DEFAULT}: Oracle únicamente soporta \sql{ON DELETE CASCADE} y \sql{ON DELETE SET NULL}.
+  \item \sql{CREATE ASSERTION}: Oracle no implementa aserciones globales multi-tabla.
+\end{enumerate}
+Cuando una regla de negocio exige validar varias tablas o propagar cambios de clave, en Oracle se implementa mediante disparadores (\textit{triggers}) en PL/SQL.
+\end{notaoracle}
+
+% ============================================================================
+\section{Transacciones: \sql{COMMIT}, \sql{ROLLBACK} y \sql{SAVEPOINT}}
+% ============================================================================
+
+Una transacción es una secuencia de sentencias SQL que Oracle ejecuta como una unidad atómica: o se aplican todas sus modificaciones, o no se aplica ninguna.
+
+\begin{itemize}
+  \item \textbf{Inicio}: comienza implícitamente con la primera sentencia SQL ejecutable tras conectar o inmediatamente después de un \sql{COMMIT} o \sql{ROLLBACK}.
+  \item \textbf{\sql{COMMIT}}: hace permanentes los cambios realizados y los vuelve visibles al resto de usuarios.
+  \item \textbf{\sql{ROLLBACK}}: deshace todos los cambios de la transacción actual.
+  \item \textbf{\sql{SAVEPOINT nombre}}: marca un punto intermedio al que es posible retroceder parcialmente sin perder las operaciones anteriores mediante \sql{ROLLBACK TO SAVEPOINT nombre}.
+  \item \textbf{Finalización implícita}: toda sentencia DDL (\sql{CREATE}, \sql{ALTER}, \sql{DROP}, \sql{GRANT}, \sql{REVOKE}) provoca un \sql{COMMIT} automático antes y después de ejecutarse.
+\end{itemize}
+
+\begin{sqloracle}[caption={Uso de SAVEPOINT y ROLLBACK parcial en Oracle}]
+UPDATE empleados SET salario = salario * 1.05 WHERE depno = 5;
+SAVEPOINT tras_subida_dep5;
+
+DELETE FROM familiares WHERE nss = '123456789';
+-- Deshace solo el DELETE, conservando la subida salarial del dep. 5
+ROLLBACK TO SAVEPOINT tras_subida_dep5;
+
+COMMIT;
+\end{sqloracle}
+
+% ============================================================================
+\section{Vistas e índices}
+% ============================================================================
+
+\subsection{Definición de vistas y cláusula \sql{WITH CHECK OPTION}}
+
+Una vista es una tabla virtual definida por una consulta almacenada (\sql{CREATE [OR REPLACE] VIEW}). No duplica los datos: cada consulta sobre la vista se traduce internamente sobre las tablas base.
+
+\begin{sqloracle}[caption={Creación, uso y borrado de vistas en Oracle}]
+CREATE OR REPLACE VIEW emp_depno_1 (nss, nombre, depno) AS
+  SELECT nss, nombre, depno
+  FROM empleados
+  WHERE depno = 1
+  WITH CHECK OPTION CONSTRAINT chk_emp_dep1;
+
+-- Consulta combinando vista y tablas base
+SELECT e.nombre, e.nss, p.nombre AS proyecto
+FROM emp_depno_1 e, trabajar t, proyectos p
+WHERE e.nss = t.nss AND p.proyno = t.proyno;
+
+DROP VIEW emp_depno_1;
+\end{sqloracle}
+
+\subsection{Vistas actualizables frente a no actualizables}
+
+Para que una vista admita operaciones DML (\sql{INSERT}, \sql{UPDATE}, \sql{DELETE}) directamente sobre la tabla base deben cumplirse las condiciones siguientes:
+\begin{enumerate}
+  \item Acceder a \textbf{una única tabla base} (sin reuniones ni operadores de conjuntos como \sql{UNION}).
+  \item No incluir \sql{DISTINCT}, \sql{GROUP BY}, \sql{HAVING} ni funciones agregadas (\sql{COUNT}, \sql{SUM}, \sql{AVG}, \dots).
+  \item La cláusula \sql{WHERE} no debe incluir una subconsulta que vuelva a referenciar a la misma tabla base.
+  \item Para insertar (\sql{INSERT}), la vista debe proyectar todas las columnas \sql{NOT NULL} que carezcan de valor \sql{DEFAULT} en la tabla base (incluida la clave primaria).
+\end{enumerate}
+
+Además, la cláusula \sql{WITH CHECK OPTION} impide insertar o modificar filas a través de la vista si el resultado dejaría de cumplir el filtro \sql{WHERE} de la vista (por ejemplo, impide insertar en \sql{emp\_depno\_1} un empleado con \sql{depno = 5}). Cuando una vista no es actualizable directamente, puede hacerse actualizable mediante un disparador \sql{INSTEAD OF}.
+
+\subsection{Índices}
+
+Los índices agilizan las búsquedas sobre columnas frecuentes en cláusulas \sql{WHERE} y reuniones. Se crean y eliminan mediante:
+
+\begin{sqloracle}[caption={Creación y eliminación de índices}]
+CREATE INDEX idx_loc_ciudad ON localizaciones(localidad);
+CREATE UNIQUE INDEX idx_dep_nombre ON departamentos(nombre);
+DROP INDEX idx_loc_ciudad;
+\end{sqloracle}
+
+% ============================================================================
+\section{Control de acceso discrecional (\sql{GRANT} y \sql{REVOKE})}
+% ============================================================================
+
+El propietario de un objeto (tabla o vista) puede conceder o retirar privilegios de objeto (\sql{SELECT}, \sql{INSERT}, \sql{UPDATE}, \sql{DELETE}, \sql{REFERENCES}) a otros usuarios, roles o a todos los usuarios (\sql{PUBLIC}).
+
+\begin{sqloracle}[caption={Concesión y revocación de permisos en Oracle}]
+-- Conceder todos los privilegios permitiendo su retransmisión
+GRANT ALL PRIVILEGES ON empleados TO gestor WITH GRANT OPTION;
+
+-- Conceder consulta global y actualización solo sobre una columna
+GRANT SELECT, UPDATE (salario) ON empleados TO contabilidad, personal;
+
+-- Conceder lectura a cualquier usuario de la base de datos
+GRANT SELECT ON departamentos TO PUBLIC;
+
+-- Revocar privilegios previamente concedidos
+REVOKE UPDATE ON empleados FROM contabilidad;
+REVOKE ALL PRIVILEGES ON empleados FROM gestor;
+\end{sqloracle}
+
+\begin{notaoracle}[Efecto de \sql{REVOKE} y vistas dependientes en Oracle]
+A diferencia de la sintaxis estándar \sql{REVOKE ... [RESTRICT | CASCADE]}, en Oracle \sql{REVOKE} sobre privilegios de objeto no admite las cláusulas \sql{RESTRICT} ni \sql{CASCADE}: cuando se revoca un privilegio a un usuario que disponía de \sql{WITH GRANT OPTION}, Oracle revoca automáticamente en cascada los permisos que dicho usuario hubiera traspasado a terceros. Si el usuario afectado había creado vistas sobre la tabla revocada, dichas vistas pasan a estado inválido.
+\end{notaoracle}
+
+% ============================================================================
+\section{PL/SQL y disparadores (triggers) en Oracle}
+% ============================================================================
+
+PL/SQL extiende SQL con variables, estructuras de control y manejo de excepciones. Todo bloque consta de una sección opcional \sql{DECLARE}, una sección obligatoria \sql{BEGIN ... END;} y una sección opcional \sql{EXCEPTION}. Pueden declararse variables tipadas automáticamente mediante \sql{tabla.columna\%TYPE} o \sql{tabla\%ROWTYPE}.
+
+\subsection{Sintaxis y clasificación de disparadores}
+
+Un disparador (\textit{trigger}) es un bloque PL/SQL almacenado que Oracle ejecuta implícitamente al producirse un evento DML sobre una tabla o vista:
+
+\begin{sqloracle}[caption={Sintaxis general de CREATE TRIGGER en Oracle}]
+CREATE [OR REPLACE] TRIGGER nombre_trigger
+{ BEFORE | AFTER | INSTEAD OF }
+{ INSERT | DELETE | UPDATE [OF col1, col2] }
+  [OR { INSERT | DELETE | UPDATE [OF col1, col2] } ...]
+ON { tabla | vista }
+[REFERENCING OLD AS antiguo NEW AS nuevo]
+[FOR EACH ROW [WHEN (condicion_sin_dos_puntos)]]
+DECLARE
+  -- Variables locales (opcional)
+BEGIN
+  -- Cuerpo PL/SQL: acceso a :NEW.col y :OLD.col
+END nombre_trigger;
+/
+\end{sqloracle}
+
+Sus características esenciales en Oracle son:
+\begin{itemize}
+  \item \textbf{Momento}: \sql{BEFORE} (antes de aplicar la operación, ideal para validar o ajustar \sql{:NEW}), \sql{AFTER} (después de aplicar la operación, útil para auditoría o tablas derivadas) e \sql{INSTEAD OF} (solo sobre vistas, sustituye la operación DML).
+  \item \textbf{Nivel}: si se incluye \sql{FOR EACH ROW}, el disparador es a \textbf{nivel de fila} y se ejecuta por cada tupla afectada; si se omite, es a \textbf{nivel de sentencia} (\textit{statement-level}) y se ejecuta una sola vez por orden SQL.
+  \item \textbf{Variables \sql{:NEW} y \sql{:OLD}}: solo están disponibles en triggers \sql{FOR EACH ROW}. En \sql{INSERT} solo existe \sql{:NEW}; en \sql{DELETE} solo existe \sql{:OLD}; en \sql{UPDATE} existen ambas. En el cuerpo PL/SQL llevan dos puntos (\sql{:NEW}, \sql{:OLD}), mientras que en la cláusula \sql{WHEN (...)} se escriben sin dos puntos (\sql{NEW}, \sql{OLD}) y sin subconsultas.
+  \item \textbf{Abortar operaciones}: mediante \sql{RAISE\_APPLICATION\_ERROR(-20001, 'Mensaje')} (códigos reservados al usuario entre \texttt{-20000} y \texttt{-20999}) se lanza una excepción que cancela la sentencia DML disparadora.
+\end{itemize}
+
+\subsection{Ejemplos prácticos sobre el esquema EMPLEADOS}
+
+\begin{sqloracle}[caption={Trigger BEFORE ROW para validar salarios frente a otra tabla (supliendo CREATE ASSERTION)}]
+-- Impide asignar a un empleado un salario inferior al del empleado que menos cobra del dep. 1
+CREATE OR REPLACE TRIGGER trg_control_salario
+BEFORE INSERT OR UPDATE OF salario ON empleados
+FOR EACH ROW
+DECLARE
+  v_sal_min empleados.salario%TYPE;
+BEGIN
+  SELECT MIN(salario) INTO v_sal_min
+  FROM departamentos d JOIN empleados e ON d.depno = e.depno
+  WHERE d.depno = 1;
+
+  IF v_sal_min IS NOT NULL AND :NEW.salario < v_sal_min THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Salario inferior al mínimo permitido en el departamento 1');
+  END IF;
+END;
+/
+\end{sqloracle}
+
+\begin{sqloracle}[caption={Trigger INSTEAD OF sobre una vista y gestión de triggers}]
+CREATE OR REPLACE VIEW v_emp_dep1 AS
+  SELECT nss, nombre, apellidos, depno FROM empleados WHERE depno = 1;
+
+CREATE OR REPLACE TRIGGER trg_ins_emp_dep1
+INSTEAD OF INSERT ON v_emp_dep1
+FOR EACH ROW
+BEGIN
+  INSERT INTO empleados (nss, nombre, apellidos, depno)
+  VALUES (:NEW.nss, :NEW.nombre, :NEW.apellidos, 1);
+END;
+/
+
+-- Administración y depuración en SQL*Plus
+SELECT trigger_name, status FROM user_triggers;
+SHOW ERRORS TRIGGER trg_ins_emp_dep1;
+ALTER TRIGGER trg_ins_emp_dep1 DISABLE;
+DROP TRIGGER trg_ins_emp_dep1;
+\end{sqloracle}
+
+\begin{notaoracle}[Restricción de tabla mutante en Oracle]
+Dentro de un trigger \sql{FOR EACH ROW} sobre una tabla \texttt{T}, Oracle prohíbe consultar o modificar la propia tabla \texttt{T} (error \texttt{ORA-04091: table is mutating}), así como modificar tablas vinculadas a \texttt{T} por claves ajenas incompatibles durante la sentencia en curso. Si el disparador necesita consultar otra tabla distinta (como en un registro de auditoría o tabla de baremos salariales), no hay problema; si debe agregar datos sobre la propia tabla \texttt{T}, debe recurrirse a triggers de sentencia o variables de paquete.
+\end{notaoracle}

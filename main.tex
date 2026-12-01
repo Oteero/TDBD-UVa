@@ -1,0 +1,65 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+\input{preamble}
+
+\begin{document}
+
+% --- Portada académica ---
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \centering
+  \vspace*{1.5cm}
+
+  {\large\scshape\color{uvaSlate} Universidad de Valladolid --- Escuela de Ingeniería Informática\par}
+  \vspace{0.35cm}
+  {\normalsize\color{uvaSlate} Grado en Ingeniería Informática\par}
+
+  \vspace{2.2cm}
+  {\color{uvaBlue}\rule{\textwidth}{1.5pt}}\par
+  \vspace{1.0cm}
+  {\Huge\bfseries\color{uvaBlue} Apuntes Prácticos de SQL — Tema 7\par}
+  \vspace{0.7cm}
+  {\Large\itshape\color{uvaAccent} Tecnología y Diseño de Bases de Datos --- Grado en Ingeniería Informática, UVa\par}
+  \vspace{1.0cm}
+  {\color{uvaBlue}\rule{\textwidth}{1.5pt}}\par
+
+  \vspace{2.5cm}
+  \begin{tcolorbox}[
+    width=0.84\textwidth,
+    colback=bgDef,
+    colframe=uvaBlue,
+    boxrule=0.7pt,
+    arc=3pt,
+    top=10pt,
+    bottom=10pt
+  ]
+    \centering
+    {\large\textbf{\color{uvaBlue} Profesora:} Mercedes Martínez\par}
+    \vspace{0.35cm}
+    {\normalsize\color{uvaSlate} Departamento de Informática --- Área de Lenguajes y Sistemas Informáticos\par}
+    \vspace{0.25cm}
+    {\small\color{uvaSlate} Entorno de referencia: Oracle SQL y base de datos \rel{EMPLEADOS}\par}
+  \end{tcolorbox}
+
+  \vfill
+  {\small\color{uvaSlate} Compendio práctico de laboratorio, DDL, DML, disparadores y preparación de examen.\par}
+  \vspace{0.6cm}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% --- Índice general ---
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% --- Bloques del Tema 7 ---
+\include{secciones/01_entorno_y_esquema}
+\include{secciones/02_guia_ddl}
+\include{secciones/03_guia_dml}
+\include{secciones/04_ejercicios_dml}
+\include{secciones/05_ejercicios_ddl}
+\include{secciones/06_chuleta_examen_oracle}
+
+\end{document}

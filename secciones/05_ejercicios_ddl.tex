@@ -1,0 +1,726 @@
+\chapter{Ejercicios DDL, Vistas, Permisos y Triggers en Oracle}
+
+En este capítulo se resuelven íntegramente los cuatro boletines de definición de datos, restricciones, transacciones, vistas, permisos y disparadores (\textit{triggers}) PL/SQL (\texttt{ej1SQLDDL.pdf}--\texttt{ej4SQLDDL.pdf}), junto con el análisis paso a paso de los tres \textit{scripts} de referencia en Oracle:
+\begin{itemize}[noitemsep,topsep=2pt]
+  \item \texttt{script-intref-triggerDDL.sql}
+  \item \texttt{insertar-intref-triggerDDL.sql}
+  \item \texttt{script-triggerDDL.sql}
+\end{itemize}
+Todos los experimentos reproducibles en SQL estándar/SQLite3 han sido verificados sobre la base aislada \texttt{ddl\_tests.db}, señalando explícitamente las diferencias de sintaxis y comportamiento propias de Oracle 11g/19c y las erratas detectadas en los enunciados.
+
+\section{Creación de Tablas, Integridad, Transacciones, Vistas y Triggers (\texttt{ej1SQLDDL})}
+
+\begin{enunciado}[ej1SQLDDL --- Esquema base]
+Dadas las relaciones:
+\begin{itemize}
+  \item \esqrel{EMPLEADOS1}{\pk{NSS}, salario, \fk{depno}}
+  \item \esqrel{LOCALIZACIONES1}{\pk{\fk{depno}, ciudad}}
+  \item \esqrel{DEPARTAMENTOS1}{\pk{depno}, nombre}
+\end{itemize}
+con dominios: \attr{NSS} cadena de longitud 9; \attr{salario} número con 2 decimales; \attr{depno} entero de 2 cifras; \attr{ciudad} cadena de hasta 300 caracteres; \attr{nombre} cadena de hasta 20 caracteres; y claves ajenas \attr{EMPLEADOS1.depno} $\rightarrow$ \attr{DEPARTAMENTOS1.depno} y \attr{LOCALIZACIONES1.depno} $\rightarrow$ \attr{DEPARTAMENTOS1.depno}.
+\end{enunciado}
+
+\subsection{Tablas sin restricciones vs.\ claves primarias y ajenas (pasos 1--3)}
+
+\begin{solucion}[Pasos 1--3: creación sin restricciones, prueba de incoherencias y recreación con PK/FK]
+\textbf{Paso 1.} Creación inicial sin ninguna restricción de entidad ni referencial:
+\begin{sqloracle}[caption={Paso 1: tablas sin restricciones en Oracle}]
+CREATE TABLE EMPLEADOS1 (
+  NSS     VARCHAR2(9),
+  salario NUMBER(8,2),
+  depno   NUMBER(2)
+);
+
+CREATE TABLE DEPARTAMENTOS1 (
+  depno  NUMBER(2),
+  nombre VARCHAR2(20)
+);
+
+CREATE TABLE LOCALIZACIONES1 (
+  depno  NUMBER(2),
+  ciudad VARCHAR2(300)
+);
+\end{sqloracle}
+
+\textbf{Paso 2.} Inserciones sobre tablas sin restricciones:
+\begin{sqloracle}[caption={Paso 2: inserciones incoherentes aceptadas por ausencia de restricciones}]
+INSERT INTO EMPLEADOS1 VALUES ('123456789', 1100, 12);
+INSERT INTO EMPLEADOS1 VALUES ('987654321', 1200, 1);
+INSERT INTO EMPLEADOS1 VALUES ('123456789', 1100, 12);
+\end{sqloracle}
+El SGBD acepta las tres filas sin error, pero los datos \textbf{no son coherentes}:
+\begin{enumerate}
+  \item Se duplica el empleado con \sql{NSS = '123456789'} (violación semántica de unicidad de clave primaria).
+  \item Se asignan departamentos \sql{12} y \sql{1} que no existen en \rel{DEPARTAMENTOS1} (tuplas huérfanas / violación semántica de integridad referencial).
+\end{enumerate}
+
+\textbf{Paso 3.} Eliminación con \sql{CASCADE CONSTRAINTS} y recreación con claves primarias y ajenas. En \rel{LOCALIZACIONES1}, dado que un departamento puede ubicarse en varias ciudades, la clave primaria es compuesta \pk{(depno, ciudad)}:
+\begin{sqloracle}[caption={Paso 3: recreación de tablas con PK y FK en Oracle}]
+DROP TABLE EMPLEADOS1      CASCADE CONSTRAINTS;
+DROP TABLE LOCALIZACIONES1 CASCADE CONSTRAINTS;
+DROP TABLE DEPARTAMENTOS1  CASCADE CONSTRAINTS;
+
+CREATE TABLE DEPARTAMENTOS1 (
+  depno  NUMBER(2)    CONSTRAINT dep1_pk PRIMARY KEY,
+  nombre VARCHAR2(20) CONSTRAINT dep1_nom_nn NOT NULL
+);
+
+CREATE TABLE EMPLEADOS1 (
+  NSS     VARCHAR2(9) CONSTRAINT emp1_pk PRIMARY KEY,
+  salario NUMBER(8,2),
+  depno   NUMBER(2),
+  CONSTRAINT emp1_dep_fk FOREIGN KEY (depno)
+    REFERENCES DEPARTAMENTOS1(depno)
+);
+
+CREATE TABLE LOCALIZACIONES1 (
+  depno  NUMBER(2),
+  ciudad VARCHAR2(300),
+  CONSTRAINT loc1_pk PRIMARY KEY (depno, ciudad),
+  CONSTRAINT loc1_dep_fk FOREIGN KEY (depno)
+    REFERENCES DEPARTAMENTOS1(depno)
+);
+\end{sqloracle}
+Al repetir las tres inserciones del paso 2, \textbf{todas fallan}: la 1.\textsuperscript{a} y la 2.\textsuperscript{a} lanzan \texttt{ORA-02291} (\textit{parent key not found}) porque ni el departamento \sql{12} ni el \sql{1} existen; la 3.\textsuperscript{a} falla igualmente por FK (y si el departamento 12 hubiese existido, habría fallado por PK duplicada, \texttt{ORA-00001}).
+\end{solucion}
+
+\begin{notaoracle}[Literales numéricos en columnas carácter]
+El enunciado escribe \sql{INSERT INTO EMPLEADOS1 VALUES (123456789, 1100, 12)} sin comillas en el \attr{NSS}. En Oracle funciona por conversión implícita número $\rightarrow$ \sql{VARCHAR2(9)}, pero es mala práctica (pierde ceros a la izquierda); conviene usar siempre comillas simples (\sql{'123456789'}). Si se define \attr{NSS} como \sql{CHAR(9)} en lugar de \sql{VARCHAR2(9)}, todos los valores se rellenan con espacios hasta longitud fija 9.
+\end{notaoracle}
+
+\subsection{Orden de inserción y errores en actualizaciones (pasos 4--6)}
+
+\begin{solucion}[Pasos 4--6: orden padre--hijo, error hijo--padre y bloqueo de \sql{UPDATE} sobre clave referenciada]
+\textbf{Paso 4 (sin errores):} Se insertan primero los departamentos \sql{1} y \sql{2} en \rel{DEPARTAMENTOS1} y después sus empleados en \rel{EMPLEADOS1}. Todas las claves ajenas encuentran su fila padre.
+
+\textbf{Paso 5 (con errores):} Al ejecutar primero \sql{INSERT INTO EMPLEADOS1 VALUES ('111222444', 1100, 3)} y \sql{('333222999', 1200, 4)} antes de crear los departamentos \sql{3} y \sql{4}, ambas inserciones en \rel{EMPLEADOS1} fallan (\texttt{ORA-02291}), mientras que los \sql{INSERT} posteriores en \rel{DEPARTAMENTOS1} sí tienen éxito.
+\begin{itemize}
+  \item \textbf{Solución 1 (estándar):} Reordenar las sentencias insertando primero en \rel{DEPARTAMENTOS1} y luego en \rel{EMPLEADOS1}.
+  \item \textbf{Solución 2 (restricción diferida):} Declarar la clave ajena \sql{emp1\_dep\_fk} como \sql{DEFERRABLE INITIALLY DEFERRED} (o activar \sql{SET CONSTRAINT emp1\_dep\_fk DEFERRED;} dentro de la transacción), posponiendo la comprobación hasta el \sql{COMMIT}.
+\end{itemize}
+
+\textbf{Paso 6 (análisis de actualizaciones):}
+\begin{sqloracle}[caption={Paso 6: secuencia de actualizaciones y borrado}]
+UPDATE EMPLEADOS1 SET depno = 20 WHERE NSS = '111222333'; -- (1) FALLA
+UPDATE DEPARTAMENTOS1 SET depno = 5 WHERE depno = 1;       -- (2) FALLA
+DELETE FROM EMPLEADOS1 WHERE depno = 1;                    -- (3) EXITO
+UPDATE DEPARTAMENTOS1 SET depno = 5 WHERE depno = 1;       -- (4) EXITO
+\end{sqloracle}
+\begin{enumerate}
+  \item \textbf{Falla (\texttt{ORA-02291}):} No existe \sql{depno = 20} en \rel{DEPARTAMENTOS1}.
+  \item \textbf{Falla (\texttt{ORA-02292}, \textit{child record found}):} El empleado \sql{'111222333'} referencia a \sql{depno = 1} y la regla por defecto es \sql{NO ACTION}.
+  \item \textbf{Éxito:} Elimina al empleado del departamento \sql{1}, dejando sin hijos a ese departamento.
+  \item \textbf{Éxito:} Al no quedar registros hijos apuntando a \sql{depno = 1}, ya es posible cambiar su clave a \sql{5}.
+\end{enumerate}
+\end{solucion}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej1\_tablas\_pk\_fk\_y\_orden}]
+Ejecutado con \texttt{PRAGMA foreign\_keys = ON}:
+\begin{itemize}
+  \item Pasos 1--2 (sin restricciones): las 3 inserciones con \sql{NSS} repetido y \sql{depno} inexistente devuelven \texttt{OK}.
+  \item Paso 3 (con PK/FK): los 3 \sql{INSERT} huérfanos capturan \texttt{FOREIGN KEY constraint failed}; tras insertar el departamento \sql{12}, el primer \sql{'123456789'} tiene éxito y el duplicado falla.
+  \item Pasos 4--6: el orden hijo--padre falla (\texttt{FOREIGN KEY constraint failed}); \sql{UPDATE EMPLEADOS1 SET depno=20} y el primer \sql{UPDATE DEPARTAMENTOS1 SET depno=5} fallan; tras \sql{DELETE FROM EMPLEADOS1 WHERE depno=1}, el \sql{UPDATE} a \sql{depno=5} devuelve \texttt{OK}.
+\end{itemize}
+\end{resultado}
+
+\subsection{Reglas referenciales (\sql{CASCADE}, \sql{SET NULL}) y \sql{CHECK} (pasos 7--9)}
+
+\begin{solucion}[Pasos 7--9: modificación de integridad referencial y restricciones de dominio]
+\textbf{Paso 7.} En SQL estándar, una clave ajena admite simultáneamente \sql{ON DELETE} y \sql{ON UPDATE}, pero debe elegirse \emph{una sola} acción de borrado (\sql{CASCADE} o \sql{SET NULL}, ya que son mutuamente excluyentes sobre la misma FK). En Oracle, la modificación requiere eliminar y recrear la restricción:
+\begin{sqloracle}[caption={Paso 7: acciones ON DELETE en Oracle (sin ON UPDATE CASCADE nativo)}]
+-- Opcion A: borrado en cascada
+ALTER TABLE EMPLEADOS1 DROP CONSTRAINT emp1_dep_fk;
+ALTER TABLE EMPLEADOS1 ADD CONSTRAINT emp1_dep_fk
+  FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno) ON DELETE CASCADE;
+
+-- Opcion B: puesta a NULL al borrar el departamento
+ALTER TABLE EMPLEADOS1 DROP CONSTRAINT emp1_dep_fk;
+ALTER TABLE EMPLEADOS1 ADD CONSTRAINT emp1_dep_fk
+  FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno) ON DELETE SET NULL;
+\end{sqloracle}
+
+\textbf{Paso 8.} Resultados al repetir las sentencias que fallaron en el paso 6:
+\begin{itemize}
+  \item \sql{UPDATE EMPLEADOS1 SET depno = 20 WHERE NSS = '111222333';} \textbf{NO se resuelve} y sigue fallando: \sql{20} no existe en la tabla padre y ninguna regla \sql{ON DELETE}/\sql{ON UPDATE} permite inventar claves ajenas inexistentes.
+  \item \sql{UPDATE DEPARTAMENTOS1 SET depno = 5 WHERE depno = 1;} \textbf{SÍ se resuelve} si se dispone de \sql{ON UPDATE CASCADE} (nativo en SQL estándar/SQLite; en Oracle mediante FK diferida + trigger, véase sección~\ref{sec:scripts-intref}).
+  \item Asimismo, \sql{DELETE FROM DEPARTAMENTOS1 WHERE depno = 1;} queda resuelto tanto con \sql{ON DELETE CASCADE} (borra sus empleados) como con \sql{ON DELETE SET NULL} (pone \sql{depno = NULL}).
+\end{itemize}
+
+\textbf{Paso 9.} Restricciones \sql{CHECK} sobre salario y departamento:
+\begin{sqloracle}[caption={Paso 9: restricciones CHECK en EMPLEADOS1}]
+ALTER TABLE EMPLEADOS1
+  ADD CONSTRAINT emp1_sal_chk CHECK (salario >= 1000);
+
+ALTER TABLE EMPLEADOS1
+  ADD CONSTRAINT emp1_dep_chk CHECK (depno BETWEEN 1 AND 10);
+\end{sqloracle}
+\end{solucion}
+
+\begin{notaoracle}[Ausencia de \texttt{ON UPDATE CASCADE} en Oracle y comportamiento de \texttt{NULL} en \texttt{CHECK}]
+\begin{enumerate}
+  \item \textbf{Oracle no soporta \sql{ON UPDATE CASCADE}:} escribir \sql{ON UPDATE CASCADE} en un \sql{CREATE}/\sql{ALTER TABLE} de Oracle provoca un error de sintaxis (\texttt{ORA-00905: missing keyword} / \texttt{ORA-00907}). Las claves primarias se consideran inmutables en el diseño relacional de Oracle; si realmente debe propagarse un cambio de PK, se emula con \sql{DEFERRABLE INITIALLY DEFERRED} y un trigger \sql{AFTER UPDATE}.
+  \item \textbf{Lógica trivaluada en \sql{CHECK}:} si la FK usa \sql{ON DELETE SET NULL} y un empleado pasa a tener \sql{depno = NULL}, la condición \sql{depno BETWEEN 1 AND 10} evalúa a \texttt{UNKNOWN}, y en SQL toda restricción \sql{CHECK} \textbf{acepta} filas que evalúan a \texttt{TRUE} o \texttt{UNKNOWN} (solo rechaza \texttt{FALSE}).
+\end{enumerate}
+\end{notaoracle}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej1\_cascade\_setnull\_y\_check}]
+\begin{itemize}
+  \item Con \sql{ON DELETE CASCADE ON UPDATE CASCADE} (soportado por SQLite/SQL estándar): \sql{UPDATE EMPLEADOS1 SET depno = 20} falla (\texttt{FOREIGN KEY constraint failed}); \sql{UPDATE DEPARTAMENTOS1 SET depno = 5 WHERE depno = 1} y \sql{DELETE FROM DEPARTAMENTOS1 WHERE depno = 2} pasan (\texttt{OK}).
+  \item Con \sql{ON DELETE SET NULL} y \sql{CHECK (salario >= 1000)} + \sql{CHECK (depno IS NULL OR depno BETWEEN 1 AND 10)}: insertar \sql{salario = 950} o \sql{depno = 12} captura el error de \texttt{CHECK}; borrar el departamento \sql{1} completa con \texttt{OK} dejando \sql{depno = NULL} en el empleado.
+\end{itemize}
+\end{resultado}
+
+\subsection{Transacciones \sql{COMMIT} y \sql{ROLLBACK} (pasos 10--14)}
+
+\begin{solucion}[Pasos 10--14: confirmación y deshacer cambios en \rel{LOCALIZACIONES1}]
+\begin{sqloracle}[caption={Pasos 10--14: control transaccional en Oracle}]
+COMMIT;                                          -- Paso 10: confirma cambios previos
+INSERT INTO LOCALIZACIONES1 VALUES (1, 'Valladolid'); -- Paso 11 (depno 1 existente)
+SELECT * FROM LOCALIZACIONES1;                   -- Paso 12: muestra (1, 'Valladolid')
+ROLLBACK;                                        -- Paso 13: deshace la transaccion
+SELECT * FROM LOCALIZACIONES1;                   -- Paso 14a: no aparece Valladolid
+SELECT * FROM EMPLEADOS1;                        -- Paso 14b: conserva datos confirmados
+\end{sqloracle}
+\textbf{Razonamiento:} Tras el \sql{COMMIT} del paso 10 se inicia una nueva transacción. En el paso 12, la misma sesión ve sus propios cambios pendientes (\sql{(1, 'Valladolid')}), aunque otras sesiones aún no los verían (nivel de aislamiento por defecto \textit{Read Committed}). Al ejecutar \sql{ROLLBACK} en el paso 13, se deshacen todas las operaciones DML desde el último \sql{COMMIT}: \rel{LOCALIZACIONES1} vuelve a estar vacía y \rel{EMPLEADOS1} conserva intactas las filas confirmadas previamente. Es el comportamiento esperado por las propiedades \textbf{Atomicidad} y \textbf{Durabilidad} (ACID).
+\end{solucion}
+
+\begin{notaoracle}[DDL y \texttt{COMMIT} implícito en Oracle]
+En Oracle, toda sentencia DDL (\sql{CREATE}, \sql{ALTER}, \sql{DROP}) ejecuta un \sql{COMMIT} implícito antes y después de ejecutarse. Por ello, si en mitad de una transacción abierta se lanza un \sql{ALTER TABLE}, ya no será posible deshacer con \sql{ROLLBACK} las inserciones anteriores. Además, en el guion del paso 11 conviene asegurarse de que el departamento \sql{1} exista en \rel{DEPARTAMENTOS1} (si fue actualizado a \sql{5} o borrado en pasos previos, habría que usar un \sql{depno} vigente o reinsertarlo antes).
+\end{notaoracle}
+
+\subsection{Vistas, erratas del boletín y trigger \sql{INSTEAD OF} (pasos 15--18)}
+
+\begin{solucion}[Pasos 15--18: vista \sql{EMP\_DEP1} y trigger de inserción en Oracle]
+\textbf{Paso 15.} Creación de la vista:
+\begin{sqloracle}[caption={Paso 15: vista de empleados del departamento 1}]
+CREATE OR REPLACE VIEW EMP_DEP1 (NSS, salario) AS
+SELECT NSS, salario
+FROM EMPLEADOS1
+WHERE depno = 1;
+\end{sqloracle}
+
+\textbf{Paso 16.} El enunciado propone \sql{INSERT INTO EMP\_DEP1 VALUES (456789123, 'Juan Pons');}. Esta sentencia es \textbf{incorrecta} por dos motivos:
+\begin{enumerate}
+  \item \textbf{Error de tipo (\texttt{ORA-01722: invalid number}):} la segunda columna de \sql{EMP\_DEP1} es \attr{salario} (\sql{NUMBER(8,2)}), no \attr{nombre}; intentar insertar \sql{'Juan Pons'} falla al convertir a número.
+  \item \textbf{Pérdida de pertenencia al departamento 1:} incluso pasando un salario numérico válido (p.\ ej.\ \sql{1300}), la tabla \rel{EMPLEADOS1} recibiría \sql{('456789123', 1300, NULL)}, con \sql{depno = NULL}, por lo que el empleado \textbf{no pertenecería} al departamento 1 ni sería visible en \sql{EMP\_DEP1} (y si la vista tuviera \sql{WITH CHECK OPTION}, Oracle rechazaría la inserción con \texttt{ORA-01402}).
+\end{enumerate}
+
+\textbf{Paso 17.} Si se recrea la vista exponiendo el departamento en lugar del salario:
+\begin{sqloracle}[caption={Paso 17: vista con NSS y departamento}]
+DROP VIEW EMP_DEP1;
+CREATE VIEW EMP_DEP1 (NSS, departamento) AS
+SELECT NSS, depno
+FROM EMPLEADOS1
+WHERE depno = 1;
+
+INSERT INTO EMP_DEP1 VALUES ('456789123', 1);
+\end{sqloracle}
+Si se inserta \sql{('456789123', 1)}, Oracle sí inserta \sql{('456789123', NULL, 1)} en \rel{EMPLEADOS1} (puesto que \attr{salario} admite \sql{NULL} y el \sql{CHECK (salario >= 1000)} permite \texttt{UNKNOWN}), quedando el empleado sin salario asignado.
+
+\textbf{Paso 18.} Para recuperar la vista del paso 15 \sql{EMP\_DEP1(NSS, salario)} y lograr que al insertar en ella se asigne automáticamente \sql{depno = 1}, en Oracle se define un trigger \sql{INSTEAD OF INSERT}:
+\begin{sqloracle}[caption={Paso 18: trigger INSTEAD OF INSERT sobre EMP\_DEP1 en Oracle}]
+DROP VIEW EMP_DEP1;
+CREATE VIEW EMP_DEP1 (NSS, salario) AS
+SELECT NSS, salario
+FROM EMPLEADOS1
+WHERE depno = 1;
+
+CREATE OR REPLACE TRIGGER trg_ins_emp_dep1
+INSTEAD OF INSERT ON EMP_DEP1
+FOR EACH ROW
+BEGIN
+  INSERT INTO EMPLEADOS1 (NSS, salario, depno)
+  VALUES (:NEW.NSS, :NEW.salario, 1);
+END;
+/
+
+INSERT INTO EMP_DEP1 VALUES ('456789123', 1300);
+\end{sqloracle}
+Al consultar \rel{EMPLEADOS1}, la tupla almacenada es \sql{('456789123', 1300, 1)}, totalmente correcta.
+\end{solucion}
+
+\begin{notaoracle}[Erratas del boletín \texttt{ej1SQLDDL.pdf}]
+\begin{itemize}
+  \item \textbf{Paso 16:} la tabla \rel{EMPLEADOS1} del enunciado tiene esquema \esqrel{EMPLEADOS1}{NSS, salario, depno} y \textbf{no posee columna \attr{nombre}}. Por eso \sql{'Juan Pons'} en \sql{EMP\_DEP1(NSS, salario)} provoca error de tipo.
+  \item \textbf{Paso 18:} la referencia del enunciado a ``una vista similar a la del ejercicio 10'' es una errata por ``ejercicio 15'' (\sql{EMP\_DEP1(NSS, salario)}), y ``la inserción del ejercicio 9'' alude a la del paso 16 (con salario numérico válido).
+\end{itemize}
+\end{notaoracle}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej1\_transacciones\_vistas\_trigger}]
+\begin{itemize}
+  \item \textbf{Transacciones:} tras \sql{COMMIT}, \sql{INSERT INTO LOCALIZACIONES1 VALUES (1, 'Valladolid')} y \sql{SELECT * FROM LOCALIZACIONES1} devuelve \texttt{[(1, 'Valladolid')]}; tras \sql{ROLLBACK}, \sql{SELECT * FROM LOCALIZACIONES1} devuelve \texttt{[]} y \sql{SELECT * FROM EMPLEADOS1} mantiene \texttt{[('111222333', 1100, 1)]}.
+  \item \textbf{Vistas y trigger:} \sql{INSERT INTO EMP\_DEP1 VALUES ('456789123', 'Juan Pons')} falla antes del trigger (\texttt{cannot modify EMP\_DEP1 because it is a view}); tras crear \sql{trg\_ins\_emp\_dep1} (\sql{INSTEAD OF INSERT}), \sql{INSERT INTO EMP\_DEP1 VALUES ('456789123', 1300)} pasa con \texttt{OK}.
+\end{itemize}
+\end{resultado}
+
+% ============================================================================
+\section{Vistas y Gestión de Permisos en Oracle (\texttt{ej2SQLDDL})}
+% ============================================================================
+
+\begin{enunciado}[ej2SQLDDL --- Permisos cruzados entre usuarios]
+Sobre el mismo esquema (\rel{EMPLEADOS1}, \rel{LOCALIZACIONES1}, \rel{DEPARTAMENTOS1}), un usuario propietario (\sql{U1}) concede permisos a un compañero (\sql{U2}) para crear vistas y consultar o modificar datos mediante \sql{GRANT} y \sql{REVOKE}.
+\end{enunciado}
+
+\begin{notaoracle}[Errata de nombre en \texttt{ej2SQLDDL.pdf} y privilegios sobre vistas en Oracle]
+El enunciado escribe en una línea \texttt{DEPARTAMENTO1.depno} en singular, cuando la tabla creada se llama \rel{DEPARTAMENTOS1}. Además, en Oracle, para que \sql{U2} pueda crear una vista sobre tablas de \sql{U1}, \sql{U2} necesita tener el privilegio de sistema \sql{CREATE VIEW} y recibir los privilegios \sql{SELECT} sobre las tablas base \textbf{de forma directa} (no heredados a través de un rol), anteponiendo el esquema propietario (\sql{U1.tabla}).
+\end{notaoracle}
+
+\begin{solucion}[Pasos 1--8: secuencia completa entre \sql{U1} (propietario) y \sql{U2} (compañero)]
+\begin{sqloracle}[caption={Pasos 1--8: gestión de privilegios y vistas en Oracle}]
+-- Paso 1 (desde U1): lectura en DEPARTAMENTOS1 y lectura/escritura en EMPLEADOS1
+GRANT SELECT ON DEPARTAMENTOS1 TO U2;
+GRANT SELECT, INSERT, UPDATE, DELETE ON EMPLEADOS1 TO U2;
+
+-- Paso 2 (desde U2): intento de crear vista EMP_DEPTO -> FALLA
+CREATE VIEW EMP_DEPTO (NSS, salario, depno, nombre, ciudad) AS
+SELECT e.NSS, e.salario, e.depno, d.nombre, l.ciudad
+FROM U1.EMPLEADOS1 e
+JOIN U1.DEPARTAMENTOS1 d ON e.depno = d.depno
+JOIN U1.LOCALIZACIONES1 l ON d.depno = l.depno;
+-- Error: ORA-00942 (U2 no tiene permiso SELECT sobre U1.LOCALIZACIONES1)
+
+-- Correccion en Paso 2 (desde U1): conceder lectura sobre LOCALIZACIONES1
+GRANT SELECT ON LOCALIZACIONES1 TO U2;
+-- Ahora U2 vuelve a ejecutar CREATE VIEW EMP_DEPTO ... -> EXITO
+
+-- Paso 3 (desde U2): consultar la vista
+SELECT * FROM EMP_DEPTO; -- EXITO (no requiere mas permisos)
+
+-- Paso 4 (desde U2): insertar a traves de la vista de reunion -> FALLA
+INSERT INTO EMP_DEPTO VALUES ('555666777', 1100, 4, 'Compras', 'Valladolid');
+-- Error: ORA-01776 / ORA-01779 (vista con JOIN de varias tablas base)
+
+-- Paso 5 (desde U2): vista de salarios sobre una sola tabla
+CREATE VIEW SALARIOS (NSS, salario) AS
+SELECT NSS, salario FROM U1.EMPLEADOS1;
+
+-- Paso 6 (desde U2): salario medio usando la vista
+SELECT AVG(salario) AS salario_medio FROM SALARIOS; -- EXITO
+
+-- Paso 7 (desde U1): revocar todos los privilegios sobre EMPLEADOS1
+REVOKE ALL ON EMPLEADOS1 FROM U2;
+
+-- Paso 8 (desde U2): repetir consulta del paso 6 -> FALLA
+SELECT AVG(salario) FROM SALARIOS;
+-- Error: ORA-04063 (view "U2.SALARIOS" has errors) / ORA-01031
+\end{sqloracle}
+
+\textbf{Explicación de cada paso crítico:}
+\begin{itemize}
+  \item \textbf{Paso 2:} Falla con \texttt{ORA-00942} porque la vista referencia \sql{U1.LOCALIZACIONES1} y \sql{U1} solo concedió \sql{SELECT} sobre \rel{DEPARTAMENTOS1} y \rel{EMPLEADOS1}. Concediendo \sql{GRANT SELECT ON LOCALIZACIONES1 TO U2}, la vista compila.
+  \item \textbf{Paso 3:} Funciona sin permisos adicionales porque ya posee \sql{SELECT} directo sobre las tres tablas base.
+  \item \textbf{Paso 4:} Falla con \texttt{ORA-01776} (\textit{cannot modify more than one base table through a join view}) / \texttt{ORA-01779} (\textit{non key-preserved table}): en un \sql{INSERT} se pretende insertar columnas provenientes de tres tablas distintas (\rel{EMPLEADOS1}, \rel{DEPARTAMENTOS1} y \rel{LOCALIZACIONES1}), y además \sql{U2} carece de \sql{INSERT} sobre las dos últimas.
+  \item \textbf{Pasos 7--8:} Al revocar los permisos de \rel{EMPLEADOS1} a \sql{U2}, la vista \sql{U2.SALARIOS} no se borra del diccionario, pero queda en estado \texttt{INVALID} y cualquier consulta posterior sobre ella falla (\texttt{ORA-04063}).
+\end{itemize}
+\end{solucion}
+
+% ============================================================================
+\section{Vistas Actualizables, Seguridad y Restricciones (\texttt{ej3SQLDDL})}
+% ============================================================================
+
+\subsection{Vista agrupada \sql{RESUMEN\_DEPTO} (Ejercicio 8.19, Elmasri)}
+
+\begin{enunciado}[ej3SQLDDL (1) --- Operaciones sobre vista con \sql{GROUP BY}]
+Dada la vista (corrigiendo el nombre de tabla \texttt{EMPLEADO} $\rightarrow$ \rel{EMPLEADOS}):
+\begin{sqloracle}
+CREATE VIEW RESUMEN_DEPTO (NRO, T_EMP, S_TOTAL, S_MEDIO) AS
+SELECT DEPNO, COUNT(*), SUM(SALARIO), AVG(SALARIO)
+FROM EMPLEADOS
+GROUP BY DEPNO;
+\end{sqloracle}
+Determinar qué operaciones entre (a)--(e) están permitidas.
+\end{enunciado}
+
+\begin{solucion}[Análisis de (a)--(e)]
+\begin{enumerate}
+  \item[a)] \sql{SELECT * FROM RESUMEN\_DEPTO;} --- \textbf{Permitida.} Consulta directa de todas las filas agregadas de la vista.
+  \item[b)] \sql{SELECT NRO, T\_EMP FROM RESUMEN\_DEPTO WHERE S\_TOTAL > 100000;} --- \textbf{Permitida.} El optimizador traduce la condición sobre \attr{S\_TOTAL} a un filtro sobre el grupo (\sql{HAVING SUM(SALARIO) > 100000}).
+  \item[c)] \sql{SELECT NRO, S\_MEDIO FROM RESUMEN\_DEPTO WHERE T\_EMP > (SELECT T\_EMP FROM RESUMEN\_DEPTO WHERE NRO=4);} --- \textbf{Permitida.} Subconsulta escalar de solo lectura sobre la misma vista.
+  \item[d)] \sql{UPDATE RESUMEN\_DEPTO SET NRO=3 WHERE NRO=4;} --- \textbf{Prohibida (\texttt{ORA-01732}).} La vista contiene \sql{GROUP BY} y funciones de agregación; no existe correspondencia biunívoca con tuplas individuales ni Oracle permite actualizar columnas agrupadas a través de una vista resumen (salvo que se defina un trigger \sql{INSTEAD OF UPDATE}).
+  \item[e)] \sql{DELETE FROM RESUMEN\_DEPTO WHERE T\_EMP>4;} --- \textbf{Prohibida (\texttt{ORA-01732}).} Cada fila de la vista representa un agregado de múltiples empleados, por lo que una operación \sql{DELETE} sobre la vista es ambigua e ilegal en Oracle.
+\end{enumerate}
+\end{solucion}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej3\_vistas\_y\_bailarines} (parte 1)]
+Sobre 5 empleados de prueba (dep.\ 4: salarios 60000, 50000; dep.\ 5: salarios 30000, 35000, 40000):
+\begin{itemize}
+  \item (a) \sql{SELECT * FROM RESUMEN\_DEPTO} $\rightarrow$ \texttt{[(4, 2, 110000, 55000.0), (5, 3, 105000, 35000.0)]}.
+  \item (b) \sql{WHERE S\_TOTAL > 100000} $\rightarrow$ \texttt{[(4, 2), (5, 3)]}.
+  \item (c) \sql{WHERE T\_EMP > (... NRO = 4)} $\rightarrow$ \texttt{[(5, 35000.0)]}.
+  \item (d) \sql{UPDATE} y (e) \sql{DELETE} capturan el error esperado: \texttt{cannot modify RESUMEN\_DEPTO because it is a view}.
+\end{itemize}
+\end{resultado}
+
+\subsection{Autorización selectiva de borrado sobre un departamento}
+
+\begin{enunciado}[ej3SQLDDL (2) --- Autorización al usuario \sql{U}]
+Dadas \esqrel{EMPLEADOS}{\pk{ID}, NDpto, Salario} y \esqrel{DEPARTAMENTOS}{\pk{NDpto}, Tipo}, ¿es posible autorizar a un usuario \sql{U} a borrar empleados del departamento de ``Ventas'', pero ningún otro empleado?
+\end{enunciado}
+
+\begin{solucion}[Control de acceso a nivel de fila mediante vista]
+\textbf{Sí es posible} utilizando una vista filtrada y concediendo permisos únicamente sobre dicha vista (nunca sobre la tabla base \rel{EMPLEADOS}):
+\begin{sqloracle}[caption={Autorización selectiva de borrado mediante vista en Oracle}]
+CREATE OR REPLACE VIEW EMP_VENTAS AS
+SELECT ID, NDpto, Salario
+FROM EMPLEADOS
+WHERE NDpto IN (
+  SELECT NDpto
+  FROM DEPARTAMENTOS
+  WHERE Tipo = 'Ventas'
+)
+WITH CHECK OPTION;
+
+GRANT SELECT, DELETE ON EMP_VENTAS TO U;
+\end{sqloracle}
+En Oracle, una vista sobre una única tabla base (\rel{EMPLEADOS}) sin \sql{GROUP BY}, \sql{DISTINCT} ni funciones de grupo permite operaciones \sql{DELETE}. Así, el usuario \sql{U} solo ve y puede eliminar mediante \sql{DELETE FROM propietario.EMP\_VENTAS ...} a los empleados cuyo departamento tenga \sql{Tipo = 'Ventas'}; cualquier intento de borrar otros empleados no afecta a filas visibles ni tiene permiso sobre \rel{EMPLEADOS}.
+\end{solucion}
+
+\subsection{Base de datos \rel{BAILARINES} y \rel{PAREJAS}}
+
+\begin{enunciado}[ej3SQLDDL (3) --- Parejas mixtas e igualdad de efectivos por sexo]
+Dadas \esqrel{BAILARINES}{\pk{Nombre}, Sexo} y \esqrel{PAREJAS}{\pk{\fk{Nombre1}, \fk{Nombre2}}, VecesJuntos}:
+\begin{enumerate}
+  \item[a)] Trigger que garantice que toda nueva pareja está formada por un hombre y una mujer.
+  \item[b)] Sentencia DDL de SQL que garantice que en \rel{BAILARINES} hay el mismo número de hombres que de mujeres.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Apartados (a) y (b)]
+\textbf{Apartado a)} Trigger PL/SQL sobre \rel{PAREJAS} (al consultar otra tabla distinta, \rel{BAILARINES}, no se produce error de tabla mutante):
+\begin{sqloracle}[caption={Ej3.3a: trigger de pareja mixta en Oracle}]
+CREATE OR REPLACE TRIGGER trg_pareja_mixta
+BEFORE INSERT OR UPDATE OF Nombre1, Nombre2 ON PAREJAS
+FOR EACH ROW
+DECLARE
+  v_sexo1 BAILARINES.Sexo%TYPE;
+  v_sexo2 BAILARINES.Sexo%TYPE;
+BEGIN
+  SELECT Sexo INTO v_sexo1 FROM BAILARINES WHERE Nombre = :NEW.Nombre1;
+  SELECT Sexo INTO v_sexo2 FROM BAILARINES WHERE Nombre = :NEW.Nombre2;
+
+  IF v_sexo1 = v_sexo2 THEN
+    RAISE_APPLICATION_ERROR(-20001,
+      'La pareja debe estar formada por un hombre y una mujer.');
+  END IF;
+EXCEPTION
+  WHEN NO_DATA_FOUND THEN
+    RAISE_APPLICATION_ERROR(-20002,
+      'Alguno de los bailarines no existe en la tabla BAILARINES.');
+END;
+/
+\end{sqloracle}
+
+\textbf{Apartado b)} En \textbf{SQL-92 estándar}, una condición agregada entre múltiples filas de una tabla se expresa mediante \sql{CREATE ASSERTION} (idealmente diferible para permitir insertar un hombre y una mujer dentro de la misma transacción):
+\begin{sqloracle}[caption={Ej3.3b: sentencia DDL en SQL estándar (no soportada por Oracle)}]
+CREATE ASSERTION mismo_num_hombres_mujeres CHECK (
+  (SELECT COUNT(*) FROM BAILARINES WHERE Sexo = 'H') =
+  (SELECT COUNT(*) FROM BAILARINES WHERE Sexo = 'M')
+);
+\end{sqloracle}
+\end{solucion}
+
+\begin{notaoracle}[\texttt{CREATE ASSERTION} y tabla mutante (\texttt{ORA-04091}) en Oracle]
+Oracle 11g/19c \textbf{no implementa \sql{CREATE ASSERTION}} ni permite subconsultas dentro de una cláusula \sql{CHECK}. Asimismo, un trigger \sql{FOR EACH ROW} sobre \rel{BAILARINES} que ejecute \sql{SELECT COUNT(*) FROM BAILARINES} lanzaría \texttt{ORA-04091: table BAILARINES is mutating}. En Oracle se resuelve:
+\begin{itemize}
+  \item Con un \textbf{trigger a nivel de sentencia} (\sql{AFTER INSERT OR DELETE OR UPDATE OF Sexo ON BAILARINES}, sin \sql{FOR EACH ROW}) si los bailarines se insertan por pares en una única sentencia DML; o
+  \item Mediante una \textbf{Vista Materializada} \sql{REFRESH FAST ON COMMIT} que almacene los conteos por sexo junto con un \sql{CHECK (num\_h = num\_m)} validado en el \sql{COMMIT}.
+\end{itemize}
+\end{notaoracle}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej3\_vistas\_y\_bailarines} (parte 2)]
+Insertados Carlos (\sql{'H'}), Luis (\sql{'H'}) y Elena (\sql{'M'}): \sql{INSERT INTO PAREJAS VALUES ('Carlos', 'Elena', 3)} termina con \texttt{OK}, mientras que \sql{INSERT INTO PAREJAS VALUES ('Carlos', 'Luis', 1)} es rechazado por \sql{trg\_pareja\_mixta} con \texttt{La pareja debe ser hombre y mujer}.
+\end{resultado}
+
+% ============================================================================
+\section{Restricciones Complejas y Triggers Avanzados (\texttt{ej4SQLDDL})}
+% ============================================================================
+
+\subsection{Salario mínimo según categorías laborales (Ejercicio 4.1)}
+
+\begin{solucion}[Creación de \rel{CATEGORIAS\_LABORALES} y trigger de salario mínimo]
+\begin{sqloracle}[caption={Ej4.1: tabla de categorías y trigger de control salarial en Oracle}]
+CREATE TABLE CATEGORIAS_LABORALES (
+  puesto  VARCHAR2(30) CONSTRAINT cat_pk PRIMARY KEY,
+  salario NUMBER(8,2)  CONSTRAINT cat_sal_nn NOT NULL
+                       CONSTRAINT cat_sal_chk CHECK (salario > 0)
+);
+
+INSERT INTO CATEGORIAS_LABORALES VALUES ('Becario', 1100);
+INSERT INTO CATEGORIAS_LABORALES VALUES ('Analista', 2200);
+
+CREATE OR REPLACE TRIGGER trg_salario_minimo
+BEFORE INSERT OR UPDATE OF salario ON EMPLEADOS
+FOR EACH ROW
+DECLARE
+  v_min_sal CATEGORIAS_LABORALES.salario%TYPE;
+BEGIN
+  SELECT MIN(salario) INTO v_min_sal FROM CATEGORIAS_LABORALES;
+  IF v_min_sal IS NOT NULL AND :NEW.salario < v_min_sal THEN
+    RAISE_APPLICATION_ERROR(-20010,
+      'Salario (' || :NEW.salario || ') inferior al minimo (' || v_min_sal || ').');
+  END IF;
+END;
+/
+\end{sqloracle}
+\end{solucion}
+
+\begin{notaoracle}[Consistencia bidireccional al actualizar \rel{CATEGORIAS\_LABORALES}]
+El trigger anterior vigila las altas y subidas/bajadas de sueldo en \rel{EMPLEADOS}. Para garantizar la regla también si alguien eleva o borra la categoría más baja en \rel{CATEGORIAS\_LABORALES}, conviene añadir un trigger \sql{AFTER INSERT OR UPDATE OR DELETE ON CATEGORIAS\_LABORALES} que compruebe \sql{SELECT MIN(salario)} en \rel{EMPLEADOS} frente al nuevo mínimo (como lee \rel{EMPLEADOS} desde \rel{CATEGORIAS\_LABORALES}, tampoco sufre tabla mutante).
+\end{notaoracle}
+
+\subsection{Mantenimiento de jefe y borrado de familiares en \rel{EMPLEADOS} (Ejercicio 4.2)}
+
+\begin{solucion}[Apartados 4.2a y 4.2b]
+\textbf{4.2a)} Cuando cambia el jefe de un departamento (\attr{departamentos.jefenss}), se actualiza \attr{supernss} de los empleados de ese departamento mediante trigger (el mismo patrón que \texttt{script-triggerDDL.sql}):
+\begin{sqloracle}[caption={Ej4.2a: actualización de supernss al cambiar jefe de departamento}]
+CREATE OR REPLACE TRIGGER trg_act_jefe_emp
+AFTER UPDATE OF jefenss ON departamentos
+FOR EACH ROW
+BEGIN
+  UPDATE empleados
+  SET supernss = :NEW.jefenss
+  WHERE depno = :NEW.depno;
+END;
+/
+\end{sqloracle}
+
+\textbf{4.2b)} Para eliminar automáticamente los familiares al causar baja un empleado, la solución declarativa idónea es modificar la clave ajena \sql{fam\_fk} añadiendo \sql{ON DELETE CASCADE}:
+\begin{sqloracle}[caption={Ej4.2b: borrado en cascada de familiares}]
+ALTER TABLE familiares DROP CONSTRAINT fam_fk;
+ALTER TABLE familiares ADD CONSTRAINT fam_fk
+  FOREIGN KEY (nss) REFERENCES empleados(nss) ON DELETE CASCADE;
+\end{sqloracle}
+\end{solucion}
+
+\begin{notaoracle}[Trampa de \texttt{AFTER DELETE} frente a FK restrictiva y auto-supervisión]
+\begin{itemize}
+  \item En \textbf{4.2b}, un trigger \sql{AFTER DELETE ON empleados} \emph{no funciona} si \sql{fam\_fk} sigue sin \sql{ON DELETE CASCADE}: Oracle valida las claves ajenas antes de completar el borrado y lanza \texttt{ORA-02292}. Además, en la BD \rel{EMPLEADOS} completa existen otras FKs apuntando a \attr{empleados.nss} (\attr{supernss}, \attr{departamentos.jefenss}, \attr{trabajar.nss}) que también deben gestionarse (\sql{ON DELETE SET NULL} / \sql{CASCADE}).
+  \item En \textbf{4.2a}, si el nuevo jefe pertenece al mismo departamento, \sql{WHERE depno = :NEW.depno} le asignaría \sql{supernss = nss} (auto-supervisión). Si se desea preservar su supervisor anterior (como en \texttt{i-todo.sql}, donde Franklin Wong responde ante James Borg), debe añadirse \sql{AND nss <> :NEW.jefenss}.
+\end{itemize}
+\end{notaoracle}
+
+\subsection{Despachos y equipos (Ejercicio 4.3)}
+
+\begin{enunciado}[ej4SQLDDL (3) --- \rel{DESPACHO} y \rel{EQUIPO}]
+\esqrel{DESPACHO}{\pk{id\_despacho}, planta, centro, m2} y \esqrel{EQUIPO}{\pk{id\_equipo}, modelo, año\_adquisicion, \fk{despacho}}.
+(a) Integridad de entidad y referencial; (b) no superar en un 30\% la densidad recomendada de $1.2$ equipos/$m^2$ ($1.2 \times 1.30 = 1.56$ equipos/$m^2$); (c) vista actualizada de despachos sin ningún equipo para el usuario \sql{jefe\_equipacion}.
+\end{enunciado}
+
+\begin{solucion}[Apartados 4.3a, 4.3b y 4.3c en Oracle 11g/19c]
+\begin{sqloracle}[caption={Ej4.3a y 4.3c: DDL de DESPACHO, EQUIPO y vista DESPACHOS\_SIN\_EQUIPO}]
+CREATE TABLE DESPACHO (
+  id_despacho NUMBER(6)    CONSTRAINT desp_pk PRIMARY KEY,
+  planta      NUMBER(2)    CONSTRAINT desp_planta_nn NOT NULL,
+  centro      VARCHAR2(30) CONSTRAINT desp_centro_nn NOT NULL,
+  m2          NUMBER(6,2)  CONSTRAINT desp_m2_chk CHECK (m2 > 0)
+);
+
+CREATE TABLE EQUIPO (
+  id_equipo        NUMBER(6)    CONSTRAINT eq_pk PRIMARY KEY,
+  modelo           VARCHAR2(40) CONSTRAINT eq_mod_nn NOT NULL,
+  anio_adquisicion NUMBER(4)    CONSTRAINT eq_anio_nn NOT NULL,
+  despacho         NUMBER(6),
+  CONSTRAINT eq_desp_fk FOREIGN KEY (despacho) REFERENCES DESPACHO(id_despacho)
+);
+
+-- 4.3c: Vista siempre actualizada de despachos sin equipos y permiso
+CREATE OR REPLACE VIEW DESPACHOS_SIN_EQUIPO AS
+SELECT d.id_despacho, d.planta, d.centro, d.m2
+FROM DESPACHO d
+WHERE NOT EXISTS (
+  SELECT 1 FROM EQUIPO e WHERE e.despacho = d.id_despacho
+);
+
+GRANT SELECT ON DESPACHOS_SIN_EQUIPO TO jefe_equipacion;
+\end{sqloracle}
+
+Para el apartado \textbf{4.3b} ($\text{equipos} \le 1.56 \times m^2$), un trigger \sql{FOR EACH ROW} sobre \rel{EQUIPO} que cuente equipos en \rel{EQUIPO} fallaría en inserciones/actualizaciones multi-fila con \texttt{ORA-04091} (tabla mutante). En Oracle 11g/19c la solución correcta es un \textbf{Compound Trigger} sobre \rel{EQUIPO} más un trigger de fila sobre \rel{DESPACHO} por si se reducen los $m^2$:
+\begin{sqloracle}[caption={Ej4.3b: Compound Trigger en Oracle para controlar densidad máxima (1.56 eq/m2)}]
+CREATE OR REPLACE TRIGGER trg_densidad_equipos
+FOR INSERT OR UPDATE OF despacho ON EQUIPO
+COMPOUND TRIGGER
+  TYPE t_desp_tab IS TABLE OF BOOLEAN INDEX BY PLS_INTEGER;
+  v_despachos t_desp_tab;
+
+  AFTER EACH ROW IS
+  BEGIN
+    IF :NEW.despacho IS NOT NULL THEN
+      v_despachos(:NEW.despacho) := TRUE;
+    END IF;
+  END AFTER EACH ROW;
+
+  AFTER STATEMENT IS
+    v_id   PLS_INTEGER;
+    v_cnt  NUMBER;
+    v_m2   DESPACHO.m2%TYPE;
+  BEGIN
+    v_id := v_despachos.FIRST;
+    WHILE v_id IS NOT NULL LOOP
+      SELECT COUNT(*) INTO v_cnt FROM EQUIPO WHERE despacho = v_id;
+      SELECT m2 INTO v_m2 FROM DESPACHO WHERE id_despacho = v_id;
+      IF v_cnt > 1.56 * v_m2 THEN
+        RAISE_APPLICATION_ERROR(-20015,
+          'El despacho ' || v_id || ' supera la densidad maxima (1.56 eq/m2).');
+      END IF;
+      v_id := v_despachos.NEXT(v_id);
+    END LOOP;
+  END AFTER STATEMENT;
+END trg_densidad_equipos;
+/
+\end{sqloracle}
+\end{solucion}
+
+\subsection{Análisis del trigger \sql{Tcuenta} (Ejercicio 4.4)}
+
+\begin{enunciado}[ej4SQLDDL (4) --- Interpretación del trigger \sql{Tcuenta}]
+Dadas \esqrel{CUENTA}{\pk{nro}, saldo, limitegasto} y \esqrel{MOVIMIENTOS}{nro\_cuenta, fecha, tipo, valor}, determinar qué hace el trigger \sql{Tcuenta} del boletín.
+\end{enunciado}
+
+\begin{solucion}[Respuesta correcta y errata del boletín]
+La opción correcta es \textbf{[x] b}: \textit{``Restringe los movimientos de las cuentas si se pretende insertar un gasto superior a un límite dado''}.
+\begin{itemize}
+  \item Las opciones \textbf{(a)} y \textbf{(c)} son falsas porque el cuerpo del trigger nunca consulta ni evalúa la columna \attr{saldo} (ni comprueba ningún límite negativo); únicamente verifica \sql{:new.tipo = 'debito' and :new.valor > limite}.
+\end{itemize}
+\end{solucion}
+
+\begin{notaoracle}[Errata de compilación en el código original de \texttt{Tcuenta}]
+El código impreso en el boletín escribe \sql{where nro = :new.nro;}, pero la tabla \rel{MOVIMIENTOS} \textbf{no tiene columna \attr{nro}}, sino \attr{nro\_cuenta}. En Oracle el trigger fallaría al compilar con \texttt{PLS-00049: bad bind variable 'NEW.NRO'}. La versión corregida debe usar \sql{where nro = :new.nro\_cuenta;} y declarar \sql{limite cuenta.limitegasto\%TYPE;} para no truncar decimales.
+\end{notaoracle}
+
+\subsection{Restaurantes, cocineros y premios (Ejercicio 4.5)}
+
+\begin{enunciado}[ej4SQLDDL (5) --- \rel{RESTAURANTE}, \rel{COCINERO}, \rel{PREMIO}, \rel{TRABAJAR}]
+Considerando los atributos de fecha como años enteros: (a) trigger para impedir premios anteriores a la apertura del restaurante; (b) DDL para que un restaurante no reciba el mismo premio dos años seguidos; (c) DDL para que cada edición de un premio se otorgue una única vez; (d) DDL para que un restaurante no reciba dos premios de la misma categoría el mismo año.
+\end{enunciado}
+
+\begin{solucion}[Apartados 4.5a--4.5d]
+\begin{sqloracle}[caption={Ej4.5a, 4.5c y 4.5d: trigger de apertura y restricciones UNIQUE en Oracle}]
+-- 4.5a: Trigger antes de insertar/actualizar un premio
+CREATE OR REPLACE TRIGGER trg_premio_apertura
+BEFORE INSERT OR UPDATE OF fecha, restaurante_ganador ON PREMIO
+FOR EACH ROW
+DECLARE
+  v_apertura RESTAURANTE.fecha_apertura%TYPE;
+BEGIN
+  SELECT fecha_apertura INTO v_apertura
+  FROM RESTAURANTE
+  WHERE CIF = :NEW.restaurante_ganador;
+
+  IF v_apertura > :NEW.fecha THEN
+    RAISE_APPLICATION_ERROR(-20020,
+      'Un premio no puede ser anterior a la apertura del restaurante.');
+  END IF;
+END;
+/
+
+-- 4.5c: En cada edicion un premio se otorga a un unico restaurante
+ALTER TABLE PREMIO
+  ADD CONSTRAINT premio_edicion_uq UNIQUE (nombre_premio, edicion);
+
+-- 4.5d: Un restaurante no recibe dos premios de la misma categoria el mismo anio
+ALTER TABLE PREMIO
+  ADD CONSTRAINT premio_rest_cat_anio_uq UNIQUE (restaurante_ganador, categoria, fecha);
+\end{sqloracle}
+
+\textbf{4.5b)} Impedir que un restaurante reciba el mismo premio dos años seguidos involucra comparar dos tuplas distintas de \rel{PREMIO}, por lo que en SQL estándar requiere \sql{CREATE ASSERTION}:
+\begin{sqloracle}[caption={Ej4.5b: aserción en SQL estándar (en Oracle se emula con Compound Trigger)}]
+CREATE ASSERTION no_premio_consecutivo CHECK (
+  NOT EXISTS (
+    SELECT 1 FROM PREMIO p1, PREMIO p2
+    WHERE p1.nombre_premio = p2.nombre_premio
+      AND p1.restaurante_ganador = p2.restaurante_ganador
+      AND p2.fecha = p1.fecha + 1
+  )
+);
+\end{sqloracle}
+En Oracle (sin \sql{CREATE ASSERTION}), se implementa con un \textbf{Compound Trigger} sobre \rel{PREMIO} que recoja en \sql{AFTER EACH ROW} los pares \sql{(nombre\_premio, restaurante\_ganador, fecha)} insertados/modificados y verifique en \sql{AFTER STATEMENT} que no exista otro premio en \sql{fecha - 1} ni en \sql{fecha + 1}.
+\end{solucion}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{ej4\_triggers\_despachos\_cuenta\_premios}]
+\begin{itemize}
+  \item \textbf{4.1:} Insertar salario \sql{1200} ($\ge 1100$) devuelve \texttt{OK}; salario \sql{900} es bloqueado por el trigger (\texttt{Salario inferior al minimo}).
+  \item \textbf{4.3c:} Con despacho 1 (con PC-01) y despacho 2 (vacío), \sql{SELECT * FROM DESPACHOS\_SIN\_EQUIPO} devuelve \texttt{[(2, 1, 'Sur', 12)]}.
+  \item \textbf{4.4 (\texttt{Tcuenta} corregido con \texttt{nro\_cuenta}):} débito \sql{250} ($\le 300$) pasa; débito \sql{400} ($> 300$) falla con \texttt{Valor incorrecto}.
+  \item \textbf{4.5:} Violación de \sql{premio\_edicion\_uq}, violación de \sql{premio\_rest\_cat\_anio\_uq} y premio en \sql{2010} anterior a apertura \sql{2015} capturan sus 3 errores esperados.
+\end{itemize}
+\end{resultado}
+
+% ============================================================================
+\section{Análisis de los Scripts de Triggers e Integridad Referencial}\label{sec:scripts-intref}
+% ============================================================================
+
+Los tres \textit{scripts} suministrados ilustran dos problemas clave de DDL en Oracle: las \textbf{dependencias circulares} entre claves ajenas y la \textbf{propagación de cambios} mediante triggers (tanto lógica de negocio como emulación de \sql{ON UPDATE CASCADE}).
+
+\subsection{1. \texttt{script-intref-triggerDDL.sql}: esquema con FK diferida}
+
+\begin{sqloracle}[caption={script-intref-triggerDDL.sql (esquema circular con restricción diferida)}]
+CREATE TABLE empleados2 (
+  nombre   VARCHAR2(15) NOT NULL,
+  nss      VARCHAR2(9),
+  sexo     VARCHAR2(1),
+  supernss VARCHAR2(9),
+  depno    NUMBER(2),
+  CONSTRAINT emp2_cp   PRIMARY KEY (nss),
+  CONSTRAINT emp2_sx   CHECK (sexo IN ('h', 'm')),
+  CONSTRAINT emp2_fk_1 FOREIGN KEY (supernss) REFERENCES empleados2(nss)
+);
+
+CREATE TABLE departamentos2 (
+  nombre  VARCHAR2(15) NOT NULL,
+  depno   NUMBER(2),
+  jefenss VARCHAR2(9),
+  CONSTRAINT dep2_cp PRIMARY KEY (depno),
+  CONSTRAINT dep2_fk FOREIGN KEY (jefenss) REFERENCES empleados2(nss)
+);
+
+ALTER TABLE empleados2
+  ADD CONSTRAINT emp2_fk_2 FOREIGN KEY (depno)
+  REFERENCES departamentos2(depno) INITIALLY DEFERRED DEFERRABLE;
+\end{sqloracle}
+\textbf{Por qué es necesario \sql{INITIALLY DEFERRED DEFERRABLE}:}\par
+La restricción referencial cruzada entre \rel{empleados2} (\attr{depno}) y \rel{departamentos2} (\attr{jefenss}) exige que ambas tablas existan mutuamente. Con comprobación inmediata, la inserción inicial fallaría indefectiblemente. Al declarar \sql{emp2\_fk\_2} diferida, Oracle pospone su verificación hasta el \sql{COMMIT}.
+
+\subsection{2. \texttt{insertar-intref-triggerDDL.sql}: carga en orden inverso dentro de una transacción}
+
+El script inserta primero los 6 empleados (con \sql{depno = 1} y \sql{2}, departamentos aún inexistentes) y después los 2 departamentos (\sql{'Dep1'} con jefe \sql{'12345'} y \sql{'Dep2'} con jefe \sql{'67890'}).
+\begin{itemize}
+  \item Al ejecutar los \sql{INSERT} sobre \rel{empleados2}, \sql{emp2\_fk\_1} (inmediata) se valida al instante porque \sql{'12345'} y \sql{'67890'} se insertaron antes que sus subordinados; en cambio, \sql{emp2\_fk\_2} queda aplazada.
+  \item Al insertar luego en \rel{departamentos2}, \sql{dep2\_fk} se cumple porque los jefes ya existen.
+  \item Al realizar \sql{COMMIT}, ambos departamentos existen y \sql{emp2\_fk\_2} valida con éxito toda la transacción. Si se hubiera omitido \sql{INITIALLY DEFERRED}, la primera línea del script habría abortado con \texttt{ORA-02291}.
+\end{itemize}
+
+\subsection{3. \texttt{script-triggerDDL.sql} y emulación de \sql{ON UPDATE CASCADE} en Oracle}
+
+\begin{sqloracle}[caption={script-triggerDDL.sql y emulación complementaria de ON UPDATE CASCADE en Oracle}]
+-- Trigger original del script: actualiza el supervisor de los empleados
+CREATE OR REPLACE TRIGGER act_jefe
+AFTER UPDATE OF jefenss ON departamentos2
+FOR EACH ROW
+BEGIN
+  UPDATE empleados2 SET supernss = :NEW.jefenss WHERE depno = :NEW.depno;
+END;
+/
+
+-- Patron equivalente para emular ON UPDATE CASCADE al cambiar departamentos2.depno
+-- (requiere que emp2_fk_2 sea DEFERRABLE INITIALLY DEFERRED)
+CREATE OR REPLACE TRIGGER emu_upd_cascade_dep2
+AFTER UPDATE OF depno ON departamentos2
+FOR EACH ROW
+BEGIN
+  UPDATE empleados2 SET depno = :NEW.depno WHERE depno = :OLD.depno;
+END;
+/
+\end{sqloracle}
+
+\textbf{Diferencia conceptual fundamental:}
+\begin{enumerate}
+  \item El comentario del script indica correctamente que \sql{act\_jefe} \emph{no puede resolverse con integridad referencial}: una FK solo enlaza una columna hija con la \textbf{clave primaria/única} del padre (\sql{depno}), nunca sincroniza un atributo dependiente no clave (\sql{jefenss}) con otra columna de la tabla hija (\sql{supernss}).
+  \item En cambio, cuando sí cambia la clave primaria \sql{departamentos2.depno}, Oracle \textbf{tampoco ofrece \sql{ON UPDATE CASCADE}}. Para emularlo se combinan exactamente las dos piezas de estos scripts: una clave ajena \sql{DEFERRABLE INITIALLY DEFERRED} (que evita el error inmediato \texttt{ORA-02292} durante el \sql{UPDATE} al padre) y un trigger \sql{AFTER UPDATE OF depno} que propague \sql{:OLD.depno} $\rightarrow$ \sql{:NEW.depno} en la tabla hija antes del \sql{COMMIT}.
+\end{enumerate}
+
+\begin{resultado}[Verificación en \texttt{ddl\_tests.db} --- Experimento \texttt{scripts\_intref\_y\_act\_jefe}]
+\begin{enumerate}
+  \item La carga de \texttt{insertar-intref-triggerDDL.sql} dentro de \sql{BEGIN ... COMMIT} con \sql{DEFERRABLE INITIALLY DEFERRED} finaliza con \texttt{OK}.
+  \item Al ejecutar \sql{UPDATE departamentos2 SET jefenss = '22222' WHERE depno = 1} y \sql{UPDATE departamentos2 SET depno = 10 WHERE depno = 1} seguido de \sql{COMMIT}, la tabla \rel{departamentos2} queda con \texttt{('Dep1', 10, '22222')} y \texttt{('Dep2', 2, '67890')}, y en \rel{empleados2} los tres empleados del antiguo departamento 1 (\texttt{Juan}, \texttt{Pedro}, \texttt{Sara}) pasan a tener \sql{supernss = '22222'} y \sql{depno = 10}.
+\end{enumerate}
+\end{resultado}

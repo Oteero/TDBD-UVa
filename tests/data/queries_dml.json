@@ -1,0 +1,230 @@
+[
+  {
+    "id": "S1-1",
+    "sesion": "Sesion 1",
+    "sql": "SELECT nss FROM trabajar WHERE horas >= 10;"
+  },
+  {
+    "id": "S1-2",
+    "sesion": "Sesion 1",
+    "sql": "SELECT DISTINCT nss FROM trabajar WHERE horas >= 10;"
+  },
+  {
+    "id": "S1-3",
+    "sesion": "Sesion 1",
+    "sql": "SELECT nss, nombre, apellidos FROM empleados WHERE supernss IS NULL;"
+  },
+  {
+    "id": "S1-4",
+    "sesion": "Sesion 1",
+    "sql": "SELECT nss, nombre, apellidos, direccion FROM empleados WHERE UPPER(direccion) LIKE '%VALLADOLID%';"
+  },
+  {
+    "id": "S1-5",
+    "sesion": "Sesion 1",
+    "sql": "SELECT DISTINCT depno FROM localizaciones WHERE localidad IN ('Valladolid', 'Palencia');"
+  },
+  {
+    "id": "S1-6",
+    "sesion": "Sesion 1",
+    "sql": "SELECT nss FROM familiares WHERE relacion IN ('hijo', 'hija') GROUP BY nss HAVING COUNT(DISTINCT relacion) = 2;"
+  },
+  {
+    "id": "S1-7",
+    "sesion": "Sesion 1",
+    "sql": "SELECT SUM(salario) AS suma_salarios, MAX(salario) AS salario_maximo, MIN(salario) AS salario_minimo FROM empleados;"
+  },
+  {
+    "id": "S1-8",
+    "sesion": "Sesion 1",
+    "sql": "SELECT COUNT(*) AS num_empleados FROM empleados;"
+  },
+  {
+    "id": "S2-1",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nss FROM familiares WHERE relacion = 'hijo' INTERSECT SELECT nss FROM familiares WHERE relacion = 'hija';",
+    "alt_sql": "SELECT DISTINCT f1.nss FROM familiares f1 WHERE f1.relacion = 'hijo' AND EXISTS (SELECT 1 FROM familiares f2 WHERE f2.nss = f1.nss AND f2.relacion = 'hija');"
+  },
+  {
+    "id": "S2-2",
+    "sesion": "Sesion 2",
+    "sql": "SELECT SUM(salario) AS suma_salarios, MAX(salario) AS salario_maximo, MIN(salario) AS salario_minimo FROM empleados WHERE depno IN (SELECT depno FROM departamentos WHERE nombre = 'Contabilidad');"
+  },
+  {
+    "id": "S2-3",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nss, nombre, apellidos FROM empleados WHERE nss IN (SELECT nss FROM familiares GROUP BY nss HAVING COUNT(*) > 2);",
+    "alt_sql": "SELECT e.nss, e.nombre, e.apellidos FROM empleados e WHERE (SELECT COUNT(*) FROM familiares f WHERE f.nss = e.nss) > 2;"
+  },
+  {
+    "id": "S2-4",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nombre, apellidos, nss FROM empleados WHERE depno IN (SELECT depno FROM departamentos WHERE nombre = 'Contabilidad');"
+  },
+  {
+    "id": "S2-5",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nombre, apellidos FROM empleados WHERE nss NOT IN (SELECT nss FROM trabajar WHERE proyno = 3);",
+    "alt_sql": "SELECT e.nombre, e.apellidos FROM empleados e WHERE NOT EXISTS (SELECT 1 FROM trabajar t WHERE t.nss = e.nss AND t.proyno = 3);"
+  },
+  {
+    "id": "S2-6",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nombre, apellidos FROM empleados WHERE nss NOT IN (SELECT nss FROM familiares);",
+    "alt_sql": "SELECT e.nombre, e.apellidos FROM empleados e WHERE NOT EXISTS (SELECT 1 FROM familiares f WHERE f.nss = e.nss);"
+  },
+  {
+    "id": "S2-7",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nombre, apellidos FROM empleados WHERE nss IN (SELECT supernss FROM empleados WHERE supernss IS NOT NULL) AND nss IN (SELECT nss FROM familiares);",
+    "alt_sql": "SELECT e.nombre, e.apellidos FROM empleados e WHERE EXISTS (SELECT 1 FROM empleados sub WHERE sub.supernss = e.nss) AND EXISTS (SELECT 1 FROM familiares f WHERE f.nss = e.nss);"
+  },
+  {
+    "id": "S2-8",
+    "sesion": "Sesion 2",
+    "sql": "SELECT d.depno, d.nombre FROM departamentos d WHERE d.depno IN (SELECT l.depno FROM localizaciones l WHERE l.localidad = 'Houston' UNION SELECT p.depno FROM proyectos p WHERE p.localidad = 'Houston');",
+    "alt_sql": "SELECT d.depno, d.nombre FROM departamentos d WHERE EXISTS (SELECT 1 FROM localizaciones l WHERE l.depno = d.depno AND l.localidad = 'Houston') OR EXISTS (SELECT 1 FROM proyectos p WHERE p.depno = d.depno AND p.localidad = 'Houston');"
+  },
+  {
+    "id": "S2-9",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nss, nombre, depno FROM empleados WHERE nss IN (SELECT nss FROM trabajar WHERE horas > 20);"
+  },
+  {
+    "id": "S2-10",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nss, nombre, depno FROM empleados WHERE nss IN (SELECT nss FROM trabajar GROUP BY nss HAVING SUM(horas) > 100);"
+  },
+  {
+    "id": "S2-11",
+    "sesion": "Sesion 2",
+    "sql": "SELECT nss, nombre FROM empleados WHERE nss IN (SELECT nss FROM familiares GROUP BY nss HAVING COUNT(*) > 2);"
+  },
+  {
+    "id": "S2-12",
+    "sesion": "Sesion 2",
+    "sql": "SELECT depno, nombre, jefenss, fjefe FROM departamentos WHERE depno IN (SELECT depno FROM empleados WHERE sexo = 'm' AND depno IS NOT NULL GROUP BY depno HAVING COUNT(*) > 5);"
+  },
+  {
+    "id": "S3-0a",
+    "sesion": "Sesion 3 (Prep)",
+    "sql": "INSERT INTO departamentos (nombre, depno, jefenss, fjefe) VALUES ('SinEmpleados', 9, NULL, NULL);"
+  },
+  {
+    "id": "S3-0b",
+    "sesion": "Sesion 3 (Prep)",
+    "sql": "INSERT INTO empleados (nombre, apellidos, nss, fnac, direccion, sexo, salario, supernss, depno) VALUES ('Elena', 'Gomez', '111222333', TO_DATE('15-MAR-90', 'DD-MON-YY'), 'Calle Mayor 1, Palencia', 'm', 28000, NULL, NULL);"
+  },
+  {
+    "id": "S3-1",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.nss FROM empleados e JOIN departamentos d ON e.depno = d.depno WHERE d.nombre = 'Contabilidad';"
+  },
+  {
+    "id": "S3-2",
+    "sesion": "Sesion 3",
+    "sql": "SELECT DISTINCT e.nombre, e.apellidos FROM empleados e JOIN familiares f ON e.nss = f.nss WHERE f.relacion = 'hija';"
+  },
+  {
+    "id": "S3-3a",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno FROM empleados e INNER JOIN departamentos d ON e.depno = d.depno;"
+  },
+  {
+    "id": "S3-3b",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno FROM empleados e LEFT OUTER JOIN departamentos d ON e.depno = d.depno ORDER BY d.depno NULLS FIRST, e.nss;"
+  },
+  {
+    "id": "S3-3c",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno FROM empleados e RIGHT OUTER JOIN departamentos d ON e.depno = d.depno ORDER BY e.nss NULLS FIRST, d.depno;"
+  },
+  {
+    "id": "S3-3d",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.nss, d.nombre AS departamento, d.depno FROM empleados e FULL OUTER JOIN departamentos d ON e.depno = d.depno ORDER BY CASE WHEN e.nss IS NULL OR d.depno IS NULL THEN 0 ELSE 1 END, d.depno, e.nss;"
+  },
+  {
+    "id": "S3-4",
+    "sesion": "Sesion 3",
+    "sql": "SELECT d.depno, d.nombre AS departamento, e.nombre, e.apellidos FROM departamentos d LEFT OUTER JOIN empleados e ON d.jefenss = e.nss;"
+  },
+  {
+    "id": "S3-5",
+    "sesion": "Sesion 3",
+    "sql": "SELECT p.proyno, p.nombre AS proyecto, e.nss, e.nombre, d.depno, d.nombre AS departamento FROM trabajar t JOIN proyectos p ON t.proyno = p.proyno JOIN empleados e ON t.nss = e.nss LEFT OUTER JOIN departamentos d ON e.depno = d.depno WHERE t.horas > 10;"
+  },
+  {
+    "id": "S3-6",
+    "sesion": "Sesion 3",
+    "sql": "SELECT DISTINCT p.nombre, p.proyno FROM proyectos p JOIN localizaciones l ON p.depno = l.depno AND p.localidad = l.localidad;"
+  },
+  {
+    "id": "S3-7",
+    "sesion": "Sesion 3",
+    "sql": "SELECT e.nombre, e.apellidos, e.salario, s.nombre AS sup_nombre, s.apellidos AS sup_apellidos, s.salario AS sup_salario FROM empleados e LEFT OUTER JOIN empleados s ON e.supernss = s.nss ORDER BY s.nss NULLS FIRST, e.nss;"
+  },
+  {
+    "id": "S3-8",
+    "sesion": "Sesion 3",
+    "sql": "SELECT p.proyno, p.nombre, AVG(t.horas) AS media_horas FROM proyectos p JOIN trabajar t ON p.proyno = t.proyno GROUP BY p.proyno, p.nombre HAVING AVG(t.horas) >= (SELECT MAX(sub.media) FROM (SELECT AVG(horas) AS media FROM trabajar GROUP BY proyno) sub);",
+    "alt_sql": "SELECT p.proyno, p.nombre, AVG(t.horas) AS media_horas FROM proyectos p JOIN trabajar t ON p.proyno = t.proyno GROUP BY p.proyno, p.nombre HAVING NOT EXISTS (SELECT 1 FROM trabajar t2 GROUP BY t2.proyno HAVING AVG(t2.horas) > AVG(t.horas));"
+  },
+  {
+    "id": "S3-9",
+    "sesion": "Sesion 3",
+    "sql": "SELECT d.depno, d.nombre, COUNT(e.nss) AS num_empleados, ROUND(AVG(e.salario), 2) AS salario_medio FROM departamentos d LEFT OUTER JOIN empleados e ON d.depno = e.depno GROUP BY d.depno, d.nombre;"
+  },
+  {
+    "id": "S3-10",
+    "sesion": "Sesion 3",
+    "sql": "SELECT d.depno, d.nombre, COUNT(e.nss) AS num_empleados FROM departamentos d JOIN empleados e ON d.depno = e.depno GROUP BY d.depno, d.nombre HAVING COUNT(e.nss) > 3;"
+  },
+  {
+    "id": "S3-11",
+    "sesion": "Sesion 3",
+    "sql": "SELECT p.depno, COUNT(*) AS num_proyectos FROM proyectos p GROUP BY p.depno HAVING COUNT(*) >= (SELECT MAX(sub.total_proy) FROM (SELECT COUNT(*) AS total_proy FROM proyectos GROUP BY depno) sub);",
+    "alt_sql": "SELECT p.depno, COUNT(*) AS num_proyectos FROM proyectos p GROUP BY p.depno HAVING NOT EXISTS (SELECT 1 FROM proyectos p2 GROUP BY p2.depno HAVING COUNT(*) > COUNT(p.proyno));"
+  },
+  {
+    "id": "S3-cleanup-emp",
+    "sesion": "Sesion 3 (Cleanup)",
+    "sql": "DELETE FROM empleados WHERE nss = '111222333';"
+  },
+  {
+    "id": "S3-cleanup-dep",
+    "sesion": "Sesion 3 (Cleanup)",
+    "sql": "DELETE FROM departamentos WHERE depno = 9;"
+  },
+  {
+    "id": "S4-1",
+    "sesion": "Sesion 4",
+    "sql": "SELECT e.nss FROM empleados e WHERE NOT EXISTS (SELECT 1 FROM proyectos p WHERE NOT EXISTS (SELECT 1 FROM trabajar t WHERE t.nss = e.nss AND t.proyno = p.proyno));",
+    "alt_sql": "SELECT t.nss FROM trabajar t GROUP BY t.nss HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos);"
+  },
+  {
+    "id": "S4-2",
+    "sesion": "Sesion 4",
+    "sql": "SELECT d.depno, d.nombre FROM departamentos d WHERE NOT EXISTS (SELECT 1 FROM proyectos p WHERE NOT EXISTS (SELECT 1 FROM trabajar t JOIN empleados e ON t.nss = e.nss WHERE e.depno = d.depno AND t.proyno = p.proyno));",
+    "alt_sql": "SELECT d.depno, d.nombre FROM departamentos d JOIN empleados e ON d.depno = e.depno JOIN trabajar t ON e.nss = t.nss GROUP BY d.depno, d.nombre HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos);"
+  },
+  {
+    "id": "S4-3",
+    "sesion": "Sesion 4",
+    "sql": "SELECT p.proyno, p.nombre FROM proyectos p WHERE NOT EXISTS (SELECT 1 FROM empleados e WHERE e.depno = 1 AND NOT EXISTS (SELECT 1 FROM trabajar t WHERE t.proyno = p.proyno AND t.nss = e.nss));",
+    "alt_sql": "SELECT p.proyno, p.nombre FROM proyectos p JOIN trabajar t ON p.proyno = t.proyno JOIN empleados e ON t.nss = e.nss WHERE e.depno = 1 GROUP BY p.proyno, p.nombre HAVING COUNT(DISTINCT e.nss) = (SELECT COUNT(*) FROM empleados WHERE depno = 1);"
+  },
+  {
+    "id": "S4-4",
+    "sesion": "Sesion 4",
+    "sql": "SELECT d.depno, d.nombre FROM departamentos d WHERE NOT EXISTS (SELECT 1 FROM proyectos p_ciudad WHERE NOT EXISTS (SELECT 1 FROM proyectos p_dep WHERE p_dep.depno = d.depno AND p_dep.localidad = p_ciudad.localidad));",
+    "alt_sql": "SELECT d.depno, d.nombre FROM departamentos d JOIN proyectos p ON d.depno = p.depno GROUP BY d.depno, d.nombre HAVING COUNT(DISTINCT p.localidad) = (SELECT COUNT(DISTINCT localidad) FROM proyectos);"
+  },
+  {
+    "id": "S4-5",
+    "sesion": "Sesion 4",
+    "sql": "SELECT e.nss, e.nombre, e.apellidos FROM empleados e WHERE EXISTS (SELECT 1 FROM empleados sub WHERE sub.supernss = e.nss) AND EXISTS (SELECT 1 FROM trabajar t WHERE t.nss = e.nss) AND NOT EXISTS (SELECT 1 FROM trabajar t JOIN proyectos p ON t.proyno = p.proyno WHERE t.nss = e.nss AND (p.depno <> e.depno OR e.depno IS NULL));",
+    "alt_sql": "SELECT e.nss, e.nombre, e.apellidos FROM empleados e WHERE e.nss IN (SELECT sub.supernss FROM empleados sub WHERE sub.supernss IS NOT NULL) AND e.nss IN (SELECT t.nss FROM trabajar t MINUS SELECT t.nss FROM trabajar t JOIN proyectos p ON t.proyno = p.proyno JOIN empleados e2 ON t.nss = e2.nss WHERE p.depno <> e2.depno OR e2.depno IS NULL);"
+  }
+]

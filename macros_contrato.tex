@@ -1,0 +1,42 @@
+% CONTRATO DE MACROS Y ESTILOS (Tema7_SQL_LaTeX/preamble.tex) — <= 60 líneas
+% Cada archivo secciones/0X_*.tex empieza por \chapter{...} (clase report, sin \documentclass).
+%
+% 1. SECCIONES INCLUIDAS EN main.tex:
+%   secciones/01_entorno_y_esquema
+%   secciones/02_guia_ddl
+%   secciones/03_guia_dml
+%   secciones/04_ejercicios_dml
+%   secciones/05_ejercicios_ddl
+%   secciones/06_chuleta_examen_oracle
+%
+% 2. NOTACIÓN RELACIONAL Y E/R (seguros en texto, matemáticas y títulos):
+%   \rel{EMPLEADOS}           -> Nombre de relación (versalitas negrita azul).
+%   \ent{Entidad}             -> Nombre de entidad (sans-serif negrita).
+%   \attr{atributo}           -> Nombre de atributo (sans-serif).
+%   \pk{clave}                -> Clave primaria (subrayada).
+%   \fk{ajena}                -> Clave ajena (cursiva + superíndice FK).
+%   \esqrel{REL}{\pk{id}, a}  -> Esquema relacional completo.
+%
+% 3. SQL ORACLE Y CÓDIGO:
+%   \sql{SELECT ...}          -> SQL en línea (seguro en títulos, tablas y cajas).
+%   \begin{sqloracle}[caption=...] ... \end{sqloracle} -> Bloque SQL Oracle (breakable, UTF-8).
+%   (También \begin{lstlisting} usa por defecto el estilo sqloraclestyle).
+%
+% 4. ENTORNOS tcolorbox (título opcional entre corchetes [...], todos breakable):
+%   \begin{enunciado}[Origen / Título] ... \end{enunciado}
+%   \begin{solucion}[Título]           ... \end{solucion}
+%   \begin{resultado}[Título]          ... \end{resultado} (tablas compactas BD EMPLEADOS)
+%   \begin{notaoracle}[Título]         ... \end{notaoracle} (avisos examen y SQL estándar vs Oracle)
+%
+% 5. TABLAS DISPONIBLES: booktabs (\toprule, \midrule, \bottomrule),
+%   tabularx, array, multirow, longtable, caption.
+%
+% 6. TIKZ (librerías: babel, arrows.meta, positioning, shapes.*, fit, calc):
+%   Envolver diagramas en \begin{diagramatikz}[opciones] ... \end{diagramatikz}
+%   (centra y escala automáticamente a max width=\linewidth).
+%   Estilos E/R:
+%     entidad | entidad debil | relacion | relacion debil
+%     atributo | atributo clave | atributo multivaluado | atributo derivado
+%     jerarquia | linea er | flecha er | cardinalidad
+%   Estilos Arquitectura:
+%     arq caja | arq subcaja | arq contenedor | arq flecha

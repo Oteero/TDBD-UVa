@@ -1,0 +1,328 @@
+\chapter{Entorno Oracle y Esquema de la Base de Datos EMPLEADOS}
+
+Este capítulo introduce el manejo práctico del cliente de línea de comandos \texttt{SQL*Plus} en Oracle, la consulta al diccionario de datos para inspeccionar tablas y restricciones, y el esquema relacional completo de la base de datos \rel{EMPLEADOS} utilizada a lo largo de las prácticas de laboratorio.
+
+% ============================================================================
+\section{Uso práctico de SQL*Plus}
+% ============================================================================
+
+\texttt{SQL*Plus} es la interfaz interactiva de línea de comandos de Oracle para ejecutar sentencias SQL, bloques PL/SQL y comandos propios de formateo y administración de sesión.
+
+\subsection{Conexión, scripts de comandos y control de sesión}
+
+Para iniciar una sesión desde el terminal de Linux se indica el nombre de usuario y el identificador de servicio de Oracle, tras lo cual el sistema solicita la contraseña:
+
+\begin{sqloracle}[caption={Inicio de sesión y comandos básicos de control en SQL*Plus}]
+-- Desde el intérprete de comandos del sistema operativo:
+-- sqlplus pepe@oracle
+
+SHOW USER;          -- Muestra el usuario conectado actualmente
+DEFINE _EDITOR=vi;  -- Define el editor de texto externo (vi)
+EDIT miscomandos;   -- Abre miscomandos.sql en el editor configurado
+@c-base.sql         -- Ejecuta el script de creación de tablas
+START i-todo.sql    -- Equivalente a @i-todo.sql (carga de tuplas)
+RUN                 -- Muestra y ejecuta la última sentencia del buffer
+/                   -- Ejecuta directamente la última sentencia del buffer
+SAVE copia.sql      -- Guarda el contenido actual del buffer en copia.sql
+CLEAR BUFFER;       -- Vacía el buffer de comandos
+EXIT;               -- Cierra la sesión (equivalente a QUIT)
+\end{sqloracle}
+
+Los ficheros de comandos tienen extensión \texttt{.sql} y pueden combinar sentencias SQL, comandos de \texttt{SQL*Plus} y comentarios (\sql{REM ...}, \sql{-- ...} o \sql{/* ... */}). El carácter \sql{@} o la palabra clave \sql{START} ejecutan de forma secuencial todas las instrucciones contenidas en el fichero indicado.
+
+\subsection{Transacciones básicas en la sesión}
+
+Oracle gestiona las operaciones de manipulación de datos (\sql{INSERT}, \sql{UPDATE}, \sql{DELETE}) dentro de transacciones atómicas. Mientras no se confirme la transacción, los cambios solo son visibles en la propia sesión:
+
+\begin{itemize}
+  \item \sql{COMMIT;}: confirma y hace permanentes todos los cambios realizados desde el inicio de la transacción.
+  \item \sql{ROLLBACK;}: deshace todos los cambios pendientes de confirmación desde el inicio de la transacción.
+\end{itemize}
+
+\begin{notaoracle}[Cierre implícito de transacciones]
+Al ejecutar \sql{EXIT} o \sql{QUIT} de forma normal en \texttt{SQL*Plus}, así como antes y después de cualquier sentencia DDL (\sql{CREATE}, \sql{ALTER}, \sql{DROP}), Oracle realiza un \sql{COMMIT} automático. Conviene verificar los datos antes de cerrar la sesión o lanzar sentencias DDL.
+\end{notaoracle}
+
+\subsection{Formateo de informes, visualización y ficheros spool}
+
+Por defecto, \texttt{SQL*Plus} ajusta el ancho de línea y la paginación a valores reducidos, lo que provoca saltos de línea incómodos en tablas anchas como \rel{EMPLEADOS}. Los comandos siguientes permiten ajustar la salida y volcar los resultados a un fichero de texto (\texttt{.lst}):
+
+\begin{sqloracle}[caption={Configuración de pantalla, formato de columnas y spool en SQL*Plus}]
+SET LINESIZE 120;      -- Anchura máxima de línea en caracteres
+SHOW LINESIZE;         -- Consulta el valor actual de LINESIZE
+SET PAGESIZE 40;       -- Número de líneas por página antes de repetir cabecera
+SHOW PAGESIZE;
+SET ECHO ON;           -- Muestra las sentencias al ejecutar un script (@)
+SET PAUSE ON;          -- Detiene la salida entre páginas
+
+COLUMN nss HEADING 'N.SS' FORMAT A10;
+COLUMN salario HEADING 'Salario' FORMAT $99,990;
+TTITLE 'Listado de Empleados';
+BREAK ON salario SKIP 2;
+
+SPOOL misresultados;   -- Inicia el volcado a misresultados.lst
+SELECT nss, nombre, salario FROM empleados ORDER BY salario;
+SPOOL OFF;             -- Cierra el fichero de salida
+SHOW SPOOL;
+
+TTITLE OFF;
+CLEAR COLUMNS;
+CLEAR BREAKS;
+SET PAUSE OFF;
+\end{sqloracle}
+
+\subsection{Inspección de la estructura de tablas (\sql{DESCRIBE})}
+
+El comando \sql{DESCRIBE} (abreviado \sql{DESC}) muestra los nombres de las columnas, si admiten nulos (\texttt{NOT NULL}) y sus tipos de datos tanto para tablas de usuario como para vistas del catálogo:
+
+\begin{sqloracle}[caption={Inspección de esquema con DESCRIBE}]
+DESCRIBE empleados;
+DESC departamentos;
+DESC all_tables;
+\end{sqloracle}
+
+% ============================================================================
+\section{Consulta del catálogo de Oracle (diccionario de datos)}
+% ============================================================================
+
+Oracle mantiene metadatos sobre todos los objetos de la base de datos en vistas de solo lectura pertenecientes al diccionario de datos. Las más útiles en el laboratorio son:
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Vistas principales del diccionario de datos de Oracle en laboratorio.}
+  \label{tab:catalogo_oracle}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.4cm} X@{}}
+    \toprule
+    \textbf{Vista} & \textbf{Columnas clave} & \textbf{Descripción} \\
+    \midrule
+    \sql{USER\_TABLES} & \sql{TABLE\_NAME} & Tablas cuyo propietario es el usuario conectado. \\
+    \sql{ALL\_TABLES} & \sql{TABLE\_NAME}, \sql{OWNER} & Todas las tablas a las que el usuario tiene acceso, junto con su propietario. \\
+    \sql{USER\_CONSTRAINTS} & \sql{CONSTRAINT\_NAME}, \sql{CONSTRAINT\_TYPE}, \sql{TABLE\_NAME}, \sql{R\_CONSTRAINT\_NAME}, \sql{DELETE\_RULE} & Restricciones definidas sobre las tablas del usuario (\texttt{P}: PK, \texttt{R}: FK, \texttt{U}: Unique, \texttt{C}: Check/Not Null). \\
+    \sql{USER\_CONS\_COLUMNS} & \sql{CONSTRAINT\_NAME}, \sql{TABLE\_NAME}, \sql{COLUMN\_NAME}, \sql{POSITION} & Columnas que integran cada restricción y su orden en claves compuestas. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{sqloracle}[caption={Consultas habituales al catálogo de Oracle}]
+-- 1. Listar las tablas creadas por el usuario actual
+SELECT table_name FROM user_tables;
+
+-- 2. Listar todas las tablas accesibles y su propietario
+SELECT table_name, owner FROM all_tables;
+
+-- 3. Consultar las restricciones de la tabla EMPLEADOS
+SELECT constraint_name, constraint_type, r_constraint_name, delete_rule
+FROM user_constraints
+WHERE table_name = 'EMPLEADOS';
+
+-- 4. Ver qué columnas componen cada restricción del usuario
+SELECT table_name, constraint_name, column_name, position
+FROM user_cons_columns
+ORDER BY table_name, constraint_name, position;
+\end{sqloracle}
+
+\begin{notaoracle}[Mayúsculas en el diccionario de datos]
+En Oracle, los identificadores de tablas, columnas y restricciones que se crean sin comillas dobles se almacenan internamente en \textbf{MAYÚSCULAS}. Por ello, al filtrar por \sql{table\_name} en \sql{USER\_TABLES} o \sql{USER\_CONSTRAINTS} debe escribirse \sql{'EMPLEADOS'} y no \sql{'empleados'}.
+\end{notaoracle}
+
+% ============================================================================
+\section{Esquema relacional completo de la base de datos EMPLEADOS}
+% ============================================================================
+
+La base de datos de prácticas modela una empresa organizada en departamentos que controlan proyectos y en la que los empleados pueden tener un supervisor, trabajar en varios proyectos y registrar familiares a su cargo.
+
+\subsection{Relaciones, claves primarias y claves ajenas}
+
+Siguiendo la definición DDL de \texttt{c-base.sql}, el esquema relacional consta de seis relaciones:
+
+\begin{itemize}
+  \item \esqrel{EMPLEADOS}{\attr{nombre}, \attr{apellidos}, \pk{nss}, \attr{fnac}, \attr{direccion}, \attr{sexo}, \attr{salario}, \fk{supernss}, \fk{depno}}
+  \begin{itemize}
+    \item Clave ajena reflexiva: \attr{supernss} referencia a \rel{EMPLEADOS}(\attr{nss}) (\texttt{emp\_fk\_1}).
+    \item Clave ajena departamental: \attr{depno} referencia a \rel{DEPARTAMENTOS}(\attr{depno}) (\texttt{emp\_fk\_2}).
+  \end{itemize}
+
+  \item \esqrel{DEPARTAMENTOS}{\attr{nombre}, \pk{depno}, \fk{jefenss}, \attr{fjefe}}
+  \begin{itemize}
+    \item Clave ajena de dirección: \attr{jefenss} referencia a \rel{EMPLEADOS}(\attr{nss}) (\texttt{dep\_fk}).
+  \end{itemize}
+
+  \item \esqrel{LOCALIZACIONES}{\pk{\fk{depno}}, \pk{localidad}}
+  \begin{itemize}
+    \item Clave ajena: \attr{depno} referencia a \rel{DEPARTAMENTOS}(\attr{depno}) (\texttt{loc\_fk}).
+  \end{itemize}
+
+  \item \esqrel{PROYECTOS}{\attr{nombre}, \pk{proyno}, \attr{localidad}, \fk{depno}}
+  \begin{itemize}
+    \item Clave ajena: \attr{depno} referencia a \rel{DEPARTAMENTOS}(\attr{depno}) (\texttt{proy\_fk}).
+  \end{itemize}
+
+  \item \esqrel{TRABAJAR}{\pk{\fk{nss}}, \pk{\fk{proyno}}, \attr{horas}}
+  \begin{itemize}
+    \item Claves ajenas: \attr{nss} referencia a \rel{EMPLEADOS}(\attr{nss}) (\texttt{trab\_fk\_1}) y \attr{proyno} referencia a \rel{PROYECTOS}(\attr{proyno}) (\texttt{trab\_fk\_2}).
+  \end{itemize}
+
+  \item \esqrel{FAMILIARES}{\pk{\fk{nss}}, \pk{nombre}, \attr{sexo}, \attr{fnac}, \attr{relacion}}
+  \begin{itemize}
+    \item Clave ajena: \attr{nss} referencia a \rel{EMPLEADOS}(\attr{nss}) (\texttt{fam\_fk}).
+  \end{itemize}
+\end{itemize}
+
+\subsection{Tabla resumen del esquema y carga inicial}
+
+La tabla~\ref{tab:resumen_empleados} resume las seis relaciones, el volumen de datos cargado por el script \texttt{i-todo.sql}, sus claves y sus restricciones de dominio y obligatoriedad.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Resumen de las 6 relaciones de la base de datos \rel{EMPLEADOS}.}
+  \label{tab:resumen_empleados}
+  \begin{tabularx}{\linewidth}{@{}l c l >{\raggedright\arraybackslash}p{3.4cm} X@{}}
+    \toprule
+    \textbf{Tabla} & \textbf{Filas} & \textbf{Clave primaria} & \textbf{Claves ajenas} & \textbf{Restricciones \sql{NOT NULL} / \sql{CHECK}} \\
+    \midrule
+    \rel{EMPLEADOS} & 9 & \attr{nss} & \attr{supernss} $\to$ \rel{EMPLEADOS},\newline \attr{depno} $\to$ \rel{DEPARTAMENTOS} & \attr{nombre}, \attr{apellidos} \sql{NOT NULL}; \sql{sexo IN ('h','m')}; \sql{salario > 0} \\
+    \rel{DEPARTAMENTOS} & 3 & \attr{depno} & \attr{jefenss} $\to$ \rel{EMPLEADOS} & \attr{nombre} \sql{NOT NULL} \\
+    \rel{LOCALIZACIONES} & 5 & (\attr{depno}, \attr{localidad}) & \attr{depno} $\to$ \rel{DEPARTAMENTOS} & Integridad de PK compuesta \\
+    \rel{PROYECTOS} & 6 & \attr{proyno} & \attr{depno} $\to$ \rel{DEPARTAMENTOS} & \attr{nombre} \sql{NOT NULL} \\
+    \rel{TRABAJAR} & 17 & (\attr{nss}, \attr{proyno}) & \attr{nss} $\to$ \rel{EMPLEADOS},\newline \attr{proyno} $\to$ \rel{PROYECTOS} & \sql{horas >= 0} \\
+    \rel{FAMILIARES} & 7 & (\attr{nss}, \attr{nombre}) & \attr{nss} $\to$ \rel{EMPLEADOS} & \sql{sexo IN ('h','m')};\newline \sql{relacion IN ('hijo','conyuge','hija')} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Respecto al juego de datos cargado por \texttt{i-todo.sql}:
+\begin{itemize}
+  \item Existen \textbf{3 departamentos}: \texttt{1} (\textit{Headquarters}), \texttt{4} (\textit{Administration}) y \texttt{5} (\textit{Research}).
+  \item Hay \textbf{6 proyectos}: \texttt{\#1} \textit{ProductX} (dep.\ 5, \textit{Bellaire}), \texttt{\#2} \textit{ProductY} (dep.\ 5, \textit{Sugarland}), \texttt{\#3} \textit{ProductZ} (dep.\ 5, \textit{Houston}), \texttt{\#10} \textit{Computer\-ization} (dep.\ 4, \textit{Stafford}), \texttt{\#20} \textit{Reorgani\-zation} (dep.\ 1, \textit{Houston}) y \texttt{\#30} \textit{Newbenefits} (dep.\ 4, \textit{Stafford}).
+  \item Las fechas en el script Oracle siguen el formato \sql{'DD-MON-YY'} (por ejemplo, \sql{'09-JAN-55'},\\ \sql{'20-JUN-31'} o \sql{'01-JAN-85'}).
+\end{itemize}
+
+\subsection{Diagrama del esquema relacional}
+
+La figura~\ref{fig:esquema_empleados} muestra el grafo completo de tablas y referencias entre claves ajenas y claves primarias.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \tikzset{
+      relbox/.style={
+        draw=blue!55!black,
+        thick,
+        rounded corners=2pt,
+        rectangle split,
+        rectangle split parts=2,
+        rectangle split part fill={blue!12!white, white},
+        align=left,
+        inner sep=4pt,
+        minimum width=3.1cm,
+        font=\small
+      },
+      fkarrow/.style={
+        -{Stealth[length=2.2mm, width=1.6mm]},
+        semithick,
+        blue!55!black,
+        rounded corners=2pt
+      }
+    }
+
+    % Fila superior (ancladas arriba en y=8.5)
+    \node[relbox, anchor=north] (fam) at (0, 8.5) {
+      \textbf{\rel{FAMILIARES}}
+      \nodepart{two}
+      \pk{\fk{nss}}\\
+      \pk{nombre}\\
+      \attr{sexo}\\
+      \attr{fnac}\\
+      \attr{relacion}
+    };
+
+    \node[relbox, anchor=north] (emp) at (6.0, 8.5) {
+      \textbf{\rel{EMPLEADOS}}
+      \nodepart{two}
+      \attr{nombre}\\
+      \attr{apellidos}\\
+      \pk{nss}\\
+      \attr{fnac}\\
+      \attr{direccion}\\
+      \attr{sexo}\\
+      \attr{salario}\\
+      \fk{supernss}\\
+      \fk{depno}
+    };
+
+    \node[relbox, anchor=north] (dep) at (12.2, 8.5) {
+      \textbf{\rel{DEPARTAMENTOS}}
+      \nodepart{two}
+      \attr{nombre}\\
+      \pk{depno}\\
+      \fk{jefenss}\\
+      \attr{fjefe}
+    };
+
+    % Fila inferior (ancladas arriba en y=2.1)
+    \node[relbox, anchor=north] (trab) at (0, 2.1) {
+      \textbf{\rel{TRABAJAR}}
+      \nodepart{two}
+      \pk{\fk{nss}}\\
+      \pk{\fk{proyno}}\\
+      \attr{horas}
+    };
+
+    \node[relbox, anchor=north] (proy) at (6.0, 2.1) {
+      \textbf{\rel{PROYECTOS}}
+      \nodepart{two}
+      \attr{nombre}\\
+      \pk{proyno}\\
+      \attr{localidad}\\
+      \fk{depno}
+    };
+
+    \node[relbox, anchor=north] (loc) at (12.2, 2.1) {
+      \textbf{\rel{LOCALIZACIONES}}
+      \nodepart{two}
+      \pk{\fk{depno}}\\
+      \pk{localidad}
+    };
+
+    % Flechas de integridad referencial (enrutado ortogonal sin cruces ni solapamientos)
+    % 1. FAMILIARES.nss -> EMPLEADOS.nss
+    \draw[fkarrow] ([yshift=-0.95cm]fam.north east)
+      -- ++(1.55, 0)
+      |- ([yshift=-1.35cm]emp.north west);
+
+    % 2. EMPLEADOS.supernss -> EMPLEADOS.nss (autorreferencia por izquierda)
+    \draw[fkarrow] ([yshift=0.70cm]emp.south west)
+      -- ++(-0.65, 0)
+      |- ([yshift=-1.75cm]emp.north west);
+
+    % 3. TRABAJAR.nss -> EMPLEADOS.nss (sube por pasillo izquierdo y pasa sobre la autorreferencia)
+    \draw[fkarrow] ([yshift=-0.95cm]trab.north east)
+      -- ++(0.85, 0)
+      |- ([yshift=-1.55cm]emp.north west);
+
+    % 4. TRABAJAR.proyno -> PROYECTOS.proyno
+    \draw[fkarrow] ([yshift=-1.30cm]trab.north east)
+      -- ([yshift=-1.30cm]proy.north west);
+
+    % 5. EMPLEADOS.depno -> DEPARTAMENTOS.depno (entra por la base izquierda de DEPARTAMENTOS)
+    \draw[fkarrow] ([yshift=0.30cm]emp.south east)
+      -| ([xshift=-1.0cm]dep.south);
+
+    % 6. DEPARTAMENTOS.jefenss -> EMPLEADOS.nss
+    \draw[fkarrow] ([yshift=-1.65cm]dep.north west)
+      -- ++(-1.3, 0)
+      |- ([yshift=-1.70cm]emp.north east);
+
+    % 7. PROYECTOS.depno -> DEPARTAMENTOS.depno (sube al pasillo horizontal medio y entra por la base)
+    \draw[fkarrow] ([yshift=0.30cm]proy.south east)
+      -- ++(1.4, 0)
+      |- ([yshift=-2.9cm, xshift=-0.35cm]dep.south)
+      -- ([xshift=-0.35cm]dep.south);
+
+    % 8. LOCALIZACIONES.depno -> DEPARTAMENTOS.depno (vertical directa)
+    \draw[fkarrow] ([xshift=0.45cm]loc.north)
+      -- ([xshift=0.45cm]dep.south);
+  \end{diagramatikz}
+  \caption{Diagrama del esquema relacional completo de la base de datos \rel{EMPLEADOS}.}
+  \label{fig:esquema_empleados}
+\end{figure}

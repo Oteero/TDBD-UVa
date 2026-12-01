@@ -1,0 +1,175 @@
+\chapter[Guía Rápida y Chuleta de Examen (Oracle SQL)]{Guía Rápida y Chuleta de Examen\\(Oracle SQL)}
+
+Esta guía condensa los patrones de consulta y diseño más preguntados en examen, las trampas habituales del SQL relacional y de PL/\allowbreak SQL en Oracle 11g/19c, y una tabla comparativa directa entre el estándar SQL y el dialecto de Oracle.
+
+\section{Patrones de Examen Imprescindibles}
+
+\subsection{1. Cociente relacional (``todos los X tales que...'')}
+
+Siempre que el enunciado exija \emph{``empleados que trabajan en todos los proyectos del departamento 5''} o \emph{``clientes que han comprado todos los productos de tipo A''}, se aplica una división relacional $R(A,B) \div S(B)$ mediante \textbf{doble negación} (\sql{NOT EXISTS ... NOT EXISTS}) o con \sql{MINUS} en Oracle:
+
+\begin{sqloracle}[caption={Patrón de cociente universal en Oracle (doble NOT EXISTS y MINUS)}]
+-- Opcion A (doble NOT EXISTS: segura ante nulos y sin duplicados)
+SELECT e.nss, e.nombre
+FROM empleados e
+WHERE NOT EXISTS (
+  SELECT 1 FROM proyectos p
+  WHERE p.depno = 5
+    AND NOT EXISTS (
+      SELECT 1 FROM trabajar t
+      WHERE t.nss = e.nss AND t.proyno = p.proyno
+    )
+);
+
+-- Opcion B (equivalente con MINUS: proyectos requeridos menos proyectos trabajados)
+SELECT e.nss, e.nombre
+FROM empleados e
+WHERE NOT EXISTS (
+  (SELECT p.proyno FROM proyectos p WHERE p.depno = 5)
+  MINUS
+  (SELECT t.proyno FROM trabajar t WHERE t.nss = e.nss)
+);
+\end{sqloracle}
+
+\begin{notaoracle}[Cuidado con el atajo por \texttt{COUNT} en cocientes]
+Contar con \sql{GROUP BY e.nss HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos WHERE depno = 5)} solo es correcto si antes filtramos \sql{WHERE p.depno = 5} en la unión con \rel{trabajar}; si no, un empleado que trabaje en proyectos de otros departamentos alcanzaría el mismo conteo erróneamente. Además, si el conjunto divisor $S$ pudiera ser vacío, \sql{NOT EXISTS} devuelve todos los empleados (división matemática estándar), mientras que \sql{GROUP BY} sobre \rel{trabajar} omitiría a quienes no tienen filas.
+\end{notaoracle}
+
+\subsection{2. Agrupaciones, extremos por grupo y \sql{HAVING}}
+
+\begin{sqloracle}[caption={Patrón de máximo/mínimo de agregados en Oracle}]
+-- Departamento(s) con mayor numero de empleados (anidamiento de grupo permitido en Oracle)
+SELECT depno, COUNT(*) AS num_emp
+FROM empleados
+GROUP BY depno
+HAVING COUNT(*) = (SELECT MAX(COUNT(*)) FROM empleados GROUP BY depno);
+
+-- Alternativa portable al estandar SQL (sin anidar MAX(COUNT(*)))
+SELECT depno, COUNT(*) AS num_emp
+FROM empleados
+GROUP BY depno
+HAVING COUNT(*) >= ALL (SELECT COUNT(*) FROM empleados GROUP BY depno);
+\end{sqloracle}
+
+\subsection{3. Vistas: actualizabilidad, \sql{WITH CHECK OPTION} y seguridad}
+
+\begin{itemize}
+  \item \textbf{Vista actualizable en Oracle:} sobre \emph{una sola} tabla base (o unión donde la tabla modificada es \textit{key-preserved}), sin \sql{DISTINCT}, \sql{GROUP BY}, \sql{HAVING}, funciones de agregación, operadores de conjuntos (\sql{UNION}/\sql{MINUS}/\sql{INTERSECT}) ni columnas calculadas (expresiones). Debe incluir todas las columnas \sql{NOT NULL} sin valor por defecto si se hacen \sql{INSERT}.
+  \item \textbf{\sql{WITH CHECK OPTION}:} impide realizar \sql{INSERT} o \sql{UPDATE} a través de la vista que produzcan filas fuera de su cláusula \sql{WHERE} (\texttt{ORA-01402}).
+  \item \textbf{Seguridad de filas/columnas:} crear una vista filtrada (p.\ ej.\ empleados de \sql{'Ventas'} sin columna \attr{salario}) y conceder \sql{GRANT SELECT, DELETE ON vista TO usuario;} sin otorgar permisos sobre la tabla base.
+\end{itemize}
+
+\subsection{4. Triggers PL/SQL y evitación de tabla mutante (\texttt{ORA-04091})}
+
+\begin{sqloracle}[caption={Plantilla de trigger de fila vs. Compound Trigger en Oracle 11g/19c}]
+-- Trigger de fila clasico (valido si consulta OTRA tabla distinta a la disparadora)
+CREATE OR REPLACE TRIGGER trg_validar
+BEFORE INSERT OR UPDATE OF col ON tabla_hija
+FOR EACH ROW
+DECLARE
+  v_val tabla_padre.col%TYPE;
+BEGIN
+  SELECT col INTO v_val FROM tabla_padre WHERE id = :NEW.fk_id;
+  IF :NEW.col < v_val THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Mensaje de error');
+  END IF;
+END;
+/
+
+-- Compound Trigger (para consultar la MISMA tabla modificada sin ORA-04091)
+CREATE OR REPLACE TRIGGER trg_no_mutante
+FOR INSERT OR UPDATE ON mi_tabla
+COMPOUND TRIGGER
+  -- 1. Declarar coleccion con las claves afectadas
+  AFTER EACH ROW IS
+  BEGIN
+    -- Guardar :NEW.clave en la coleccion (aqui NO consultar mi_tabla)
+    NULL;
+  END AFTER EACH ROW;
+  AFTER STATEMENT IS
+  BEGIN
+    -- Aqui SI se puede consultar mi_tabla (p. ej. COUNT(*), MAX, EXISTS)
+    NULL;
+  END AFTER STATEMENT;
+END trg_no_mutante;
+/
+\end{sqloracle}
+
+% ============================================================================
+\section{Trampas Frecuentes de Examen}
+% ============================================================================
+
+\begin{notaoracle}[Las 7 trampas clásicas que cuestan puntos]
+\begin{enumerate}
+  \item \textbf{Lógica trivaluada y \sql{NULL}:} Nunca escribir \sql{col = NULL} ni \sql{col <> NULL} (siempre devuelven \texttt{UNKNOWN}); usar \sql{IS NULL} / \sql{IS NOT NULL}. En restricciones \sql{CHECK}, \texttt{UNKNOWN} \textbf{pasa} la validación (solo rechaza \texttt{FALSE}). \sql{COUNT(*)} cuenta nulos, mientras que \sql{COUNT(col)} y \sql{AVG(col)} los ignoran. En Oracle, la cadena vacía \sql{''} equivale a \sql{NULL}.
+  \item \textbf{\sql{NOT IN} con posibles \sql{NULL} en la subconsulta:} \sql{x NOT IN (1, 2, NULL)} equivale a \sql{x <> 1 AND x <> 2 AND x <> NULL}, que nunca es \texttt{TRUE} y devuelve \textbf{0 filas}. Ejemplo clásico: \sql{WHERE nss NOT IN (SELECT supernss FROM empleados)} falla porque el director general tiene \sql{supernss IS NULL}. Solución: usar \sql{NOT EXISTS} o añadir \sql{WHERE supernss IS NOT NULL}.
+  \item \textbf{\sql{GROUP BY} y \sql{HAVING}:} Todo atributo en el \sql{SELECT} fuera de funciones de grupo debe aparecer en el \sql{GROUP BY}. \sql{WHERE} filtra tuplas \emph{antes} de agrupar (no admite agregados); \sql{HAVING} filtra grupos \emph{después} de agrupar.
+  \item \textbf{Vistas con \sql{JOIN} o agrupación:} Las vistas con \sql{GROUP BY} (\texttt{ORA-01732}) o con \sql{JOIN} sobre tablas no \textit{key-preserved} (\texttt{ORA-01779}/\texttt{ORA-01776}) no admiten DML directo; requieren trigger \sql{INSTEAD OF}. Además, para crear una vista sobre tablas ajenas en Oracle, los permisos \sql{SELECT} deben ser \textbf{directos} (no mediante un rol).
+  \item \textbf{Tabla mutante (\texttt{ORA-04091}):} Un trigger \sql{FOR EACH ROW} sobre una tabla $T$ no puede hacer \sql{SELECT}/\sql{DML} sobre la misma tabla $T$ (salvo la excepción de \sql{INSERT ... VALUES} de una única fila en \sql{BEFORE INSERT}). Solución: trigger a nivel de sentencia o \sql{COMPOUND TRIGGER}.
+  \item \textbf{Restricciones no soportadas en Oracle:} Ni \sql{ON UPDATE CASCADE} ni \sql{CREATE ASSERTION} existen en Oracle 11g/19c. El primero se emula con FK \sql{DEFERRABLE INITIALLY DEFERRED} + trigger \sql{AFTER UPDATE}; el segundo, con triggers de sentencia, \sql{COMPOUND TRIGGER} o vistas materializadas \sql{ON COMMIT}.
+  \item \textbf{\sql{COMMIT} implícito del DDL:} Cualquier \sql{CREATE}, \sql{ALTER} o \sql{DROP} en Oracle confirma automáticamente la transacción abierta antes y después de ejecutarse.
+\end{enumerate}
+\end{notaoracle}
+
+% ============================================================================
+\section{Tabla Comparativa: SQL Estándar vs.\ Oracle 11g/19c}
+% ============================================================================
+
+\begin{table}[htbp]
+\centering
+\caption{Diferencias clave entre SQL estándar (ISO/ANSI) y Oracle 11g/19c}
+\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+\textbf{Concepto} & \textbf{SQL Estándar / SQLite} & \textbf{Oracle SQL (11g / 19c)} \\
+\midrule
+Diferencia de conjuntos &
+  \sql{EXCEPT} &
+  \sql{MINUS} \\
+\addlinespace[2pt]
+Tratamiento de nulos &
+  \sql{COALESCE(a, b)} &
+  \sql{NVL(a, b)}, \sql{NVL2(a, b, c)} y \sql{COALESCE(a, b)} \\
+\addlinespace[2pt]
+Cadena vacía \sql{''} &
+  Distinta de \sql{NULL} &
+  Tratada idénticamente como \sql{NULL} \\
+\addlinespace[2pt]
+Consulta sin tabla &
+  \sql{SELECT 1 + 1;} &
+  Obligatorio \sql{FROM DUAL} (\sql{SELECT 1 + 1 FROM DUAL;}) \\
+\addlinespace[2pt]
+Fechas y formatos &
+  \sql{CURRENT\_DATE}, literales ISO \sql{'YYYY-MM-DD'} &
+  \sql{SYSDATE} (incluye hora), \sql{TO\_DATE}, \sql{TO\_CHAR}, \sql{MONTHS\_BETWEEN} \\
+\addlinespace[2pt]
+Límite de filas (Top-$N$) &
+  \sql{FETCH FIRST N ROWS ONLY} / \sql{LIMIT N} &
+  11g: \sql{WHERE ROWNUM <= N} tras subconsulta ordenada; 12c+: \sql{FETCH FIRST N ROWS ONLY} \\
+\addlinespace[2pt]
+Tipos de texto y número &
+  \sql{VARCHAR(n)}, \sql{INTEGER}, \sql{DECIMAL(p,s)} &
+  \sql{VARCHAR2(n)} (preferido), \sql{NUMBER(p,s)} \\
+\addlinespace[2pt]
+\sql{ON UPDATE CASCADE} &
+  Soportado en \sql{FOREIGN KEY} &
+  \textbf{No soportado} (\texttt{ORA-00905}); emular con FK diferida + trigger \sql{AFTER UPDATE} \\
+\addlinespace[2pt]
+\sql{CREATE ASSERTION} &
+  Soportado en el estándar SQL-92 &
+  \textbf{No soportado}; usar trigger de sentencia, \sql{COMPOUND TRIGGER} o MV \sql{ON COMMIT} \\
+\addlinespace[2pt]
+Borrado de tabla referenciada &
+  \sql{DROP TABLE t CASCADE;} &
+  \sql{DROP TABLE t CASCADE CONSTRAINTS;} \\
+\addlinespace[2pt]
+Transacciones y DDL &
+  Según motor (p.\ ej.\ SQLite permite DDL transaccional) &
+  Todo DDL ejecuta \sql{COMMIT} implícito antes y después \\
+\addlinespace[2pt]
+Anidamiento de agregados &
+  No estándar en \sql{SELECT}/\sql{HAVING} &
+  Permite 2 niveles (p.\ ej.\ \sql{MAX(COUNT(*))}) con \sql{GROUP BY} \\
+\bottomrule
+\end{tabularx}
+\end{table}
