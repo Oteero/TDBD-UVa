@@ -1,0 +1,688 @@
+\chapter{El lenguaje de consulta SQL}
+\label{cap:sql}
+
+SQL (\emph{Structured Query Language}) es el lenguaje estándar por excelencia para la definición, manipulación y control de bases de datos relacionales \cite{Connolly05, Silberschatz06}. A diferencia del álgebra relacional, SQL es un lenguaje \textbf{declarativo}: las consultas expresan qué datos se desean recuperar, delegando en el optimizador del SGBD la elección del plan de ejecución físico.
+
+Desde un punto de vista funcional, el lenguaje se articula en varios subconjuntos: el \textbf{DDL} (\emph{Data Definition Language}) para crear, modificar y eliminar esquemas y restricciones; el \textbf{DML} (\emph{Data Manipulation Language}) para consultar y actualizar tuplas; el \textbf{DCL} (\emph{Data Control Language}) para gestionar privilegios; y el control de transacciones (\sql{COMMIT}, \sql{ROLLBACK}). En este capítulo se integran los fundamentos del estándar SQL con las particularidades prácticas de \textbf{Oracle} y su extensión procedural \textbf{PL/SQL} sobre la base de datos de ejemplo \rel{EMPLEADOS}.
+
+% ==============================================================================
+\section{Introducción a SQL y al entorno Oracle (SQL*Plus)}
+\label{sec:sql-entorno}
+% ==============================================================================
+
+En las sesiones de laboratorio con Oracle 11, la interacción con el gestor desde consola se realiza mediante la herramienta cliente \texttt{sqlplus}. Tras iniciar sesión en el sistema, el usuario accede a su esquema indicando su identificador (por ejemplo, \texttt{sqlplus pepe@oracle}) y puede configurar un editor de texto externo (como \texttt{vi}) mediante \texttt{define \_editor=vi}.
+
+\subsection{Comandos de sesión, ficheros de comandos e informes}
+
+SQL*Plus distingue entre sentencias SQL (terminadas en punto y coma~\texttt{;} y almacenadas en el \emph{buffer} de la última orden) y comandos propios del entorno cliente. La tabla~\ref{tab:sql-comandos-sqlplus} recoge los comandos habituales para trabajar con ficheros de comandos (\texttt{.sql}), ficheros de resultados o \emph{spool} (\texttt{.lst}) y formateo de informes.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comandos habituales del entorno SQL*Plus en Oracle.}
+  \label{tab:sql-comandos-sqlplus}
+  \begin{tabularx}{\textwidth}{@{}lX@{}}
+    \toprule
+    \textbf{Comando} & \textbf{Descripción} \\
+    \midrule
+    \texttt{edit} / \texttt{edit f} & Abre el editor configurado sobre el \emph{buffer} o sobre el fichero \texttt{f.sql}. \\
+    \texttt{run} o \texttt{/} & Ejecuta de nuevo la última sentencia SQL almacenada en el \emph{buffer}. \\
+    \texttt{@f.sql} / \texttt{START f.sql} & Ejecuta secuencialmente el fichero de comandos \texttt{f.sql} (admite comentarios \texttt{REM} y \texttt{/* ... */}). \\
+    \texttt{save f} / \texttt{clear buffer} & Guarda el contenido del \emph{buffer} en un fichero o limpia el \emph{buffer}. \\
+    \texttt{show user} / \texttt{exit} & Muestra el usuario conectado o finaliza la sesión (\texttt{quit}). \\
+    \texttt{spool f} / \texttt{spool off} & Vuelca la salida de las consultas al fichero \texttt{f.lst} y cierra el volcado (\texttt{show spool} consulta su estado). \\
+    \texttt{set echo ON|OFF} & Controla si se muestran por pantalla las instrucciones leídas de un guion. \\
+    \texttt{set pause ON|OFF} & Pausa la salida paginada (puede fijarse un mensaje con \texttt{set pause 'Una tecla...'}). \\
+    \texttt{set linesize n} / \texttt{pagesize n} & Ajusta el ancho máximo de línea y el número de filas por página (\texttt{show} consulta su valor). \\
+    \texttt{ttitle 'texto'} / \texttt{ttitle off} & Define o desactiva el título de cabecera de un informe. \\
+    \texttt{column c heading h format f} & Personaliza la cabecera y el formato de una columna (se restablece con \texttt{clear columns}). \\
+    \texttt{break on c skip n} & Agrupa visualmente el informe por la columna ordenada insertando $n$ saltos de línea (\texttt{clear break}). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{sqlcode}[caption=Ejemplo de guion de informe formateado en SQL*Plus (Laboratorio 1)]
+column nss heading NºSS
+column salario heading Salario format $99,990
+column sexo heading Sexo format A5
+set pause 'Una tecla ...'
+set pause on
+ttitle 'Listado de Empleados'
+select nss, nombre, sexo, salario from empleados;
+ttitle off
+clear columns
+set pause off
+
+REM Alternativa con ruptura por salario tras ordenar:
+ttitle 'Listado ordenado por salario'
+break on salario skip 2
+select salario, nombre, apellidos from empleados order by salario;
+clear break
+\end{sqlcode}
+
+\subsection{Consulta del esquema y diccionario de datos}
+
+Para inspeccionar la estructura de las tablas disponibles en Oracle se utiliza el diccionario de datos, especialmente las vistas \texttt{ALL\_TABLES} (todas las tablas accesibles al usuario, con columnas como \texttt{TABLE\_NAME} y \texttt{OWNER}) y \texttt{USER\_TABLES} (tablas propiedad del usuario actual). Asimismo, el comando \sql{DESCRIBE} (abreviado \sql{DESC}) muestra columnas, nulabilidad y tipos:
+
+\begin{sqlcode}[caption=Inspección del diccionario de datos y esquema de tablas en Oracle]
+describe empleados;
+desc all_tables;
+select table_name from all_tables;
+select table_name, owner from all_tables;
+select table_name from user_tables;
+\end{sqlcode}
+
+% ==============================================================================
+\section{Lenguaje de Definición de Datos (DDL) e integridad}
+\label{sec:sql-ddl}
+% ==============================================================================
+
+El DDL permite declarar la estructura de las relaciones, sus dominios y las reglas de integridad que el SGBD debe hacer cumplir automáticamente ante cualquier operación de actualización \cite{Connolly05}.
+
+\subsection{Tipos de datos y dominios en SQL estándar y Oracle}
+
+Aunque el estándar ISO SQL define un conjunto común de tipos de datos, cada gestor introduce denominaciones y variantes propias. La tabla~\ref{tab:sql-tipos-datos} compara las declaraciones estándar con su correspondencia en Oracle.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Equivalencia de tipos de datos entre SQL estándar y Oracle.}
+  \label{tab:sql-tipos-datos}
+  \begin{tabularx}{\textwidth}{@{}lXX@{}}
+    \toprule
+    \textbf{Categoría} & \textbf{Declaración estándar ISO} & \textbf{Declaración en Oracle} \\
+    \midrule
+    Lógico & \sql{BOOLEAN} & Sin tipo de columna nativo (uso en PL/SQL) \\
+    Cadenas fijas & \sql{CHAR(longitud)} & \sql{CHAR(longitud)}, \sql{NCHAR(longitud)} \\
+    Cadenas variables & \sql{VARCHAR(longitud)} & \sql{VARCHAR2(longitud)}, \sql{NVARCHAR2(longitud)} \\
+    Cadenas de bits & \sql{BIT(longitud)}, \sql{BIT VARYING(l)} & \sql{RAW(tamaño)} (binario hasta 2000~B) \\
+    Numéricos exactos & \sql{NUMERIC(p,e)}, \sql{DECIMAL(p,e)} & \sql{NUMBER(l,d)}, \sql{NUMERIC(l,d)}, \sql{DECIMAL(l,d)} \\
+    Enteros & \sql{INTEGER}, \sql{SMALLINT} & \sql{INTEGER}, \sql{INT}, \sql{SMALLINT} (equivalente a \texttt{NUMBER(38)}) \\
+    Coma flotante & \sql{FLOAT(p)}, \sql{REAL}, \sql{DOUBLE PRECISION} & \sql{FLOAT}, \sql{REAL}, \sql{DOUBLE PRECISION} \\
+    Fecha y hora & \sql{DATE}, \sql{TIME [WITH TIME ZONE]} & \sql{DATE} \\
+    Objetos grandes & \sql{CLOB}, \sql{BLOB} & \sql{CLOB}, \sql{BLOB} (hasta 4~GB) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+El estándar ISO incluye además la sentencia \sql{CREATE DOMAIN} para definir tipos reutilizables con restricciones \sql{CHECK}:
+\begin{sqlcode}[caption=Definición de dominios en SQL estándar (no soportada directamente en Oracle)]
+REM Localidades dadas por enumeración (SQL estándar)
+CREATE DOMAIN localidad AS varchar(30)
+  CHECK (VALUE IN ('Valladolid', 'Palencia', 'León'));
+
+REM Salarios hasta 99.999,99 (SQL estándar)
+CREATE DOMAIN salarios AS decimal(7,2);
+\end{sqlcode}
+
+\begin{nota}[Compatibilidad de \sql{CREATE DOMAIN} en Oracle]
+Oracle SQL clásico no soporta la sentencia estándar \sql{CREATE DOMAIN}; en su lugar, las restricciones de dominio se declaran directamente en las columnas de cada tabla mediante tipos base y cláusulas \sql{CHECK}.
+\end{nota}
+
+\subsection{Creación de tablas y restricciones de integridad}
+
+La sentencia \sql{CREATE TABLE} define las columnas de una relación junto con sus restricciones de integridad, que pueden declararse a nivel de columna o de tabla (preferiblemente nombradas con \sql{CONSTRAINT} para facilitar su mantenimiento):
+
+\begin{itemize}
+  \item \textbf{Integridad de dominio y obligatoriedad:} \sql{NOT NULL} impide valores nulos; \sql{DEFAULT valor} fija un valor por defecto cuando se omite el atributo en una inserción; y \sql{CHECK (condición)} valida predicados sobre un atributo (\texttt{sexo IN ('m','h')}, \texttt{salario > 0}) o sobre varios atributos de una misma tupla (\texttt{(salario > 1000) AND (depno BETWEEN 1 AND 10)}).
+  \item \textbf{Integridad de entidad y unicidad:} \sql{PRIMARY KEY (cols)} designa la clave primaria (implica unicidad y no nulabilidad), mientras que \sql{UNIQUE (cols)} declara claves alternativas.
+  \item \textbf{Integridad referencial:} \sql{FOREIGN KEY (cols) REFERENCES tabla(cols)} exige que todo valor no nulo de la clave ajena exista previamente en la relación referenciada.
+\end{itemize}
+
+\begin{sqlcode}[caption=Ejemplos progresivos de CREATE TABLE con restricciones]
+CREATE TABLE departamentos (
+  depno  numeric(2),
+  nombre varchar2(100) NOT NULL,
+  CONSTRAINT claveprim  PRIMARY KEY (depno),
+  CONSTRAINT claveunica UNIQUE (nombre)
+);
+
+CREATE TABLE localizaciones (
+  depno  numeric(2),
+  ciudad varchar2(100),
+  PRIMARY KEY (depno, ciudad),
+  FOREIGN KEY (depno) REFERENCES departamentos(depno)
+);
+
+CREATE TABLE empleados (
+  nss     varchar2(9),
+  salario number(7,2) DEFAULT 1000 NOT NULL,
+  depno   numeric(2)  DEFAULT 0,
+  PRIMARY KEY (nss),
+  FOREIGN KEY (depno) REFERENCES departamentos(depno),
+  CONSTRAINT salarios CHECK ((salario > 1000) AND (depno BETWEEN 1 AND 10))
+);
+\end{sqlcode}
+
+\subsection{Acciones referenciales y comprobación diferida}
+
+Por defecto, ante una violación de integridad referencial al insertar o modificar una tabla hija, o al borrar o modificar la clave primaria de la tabla padre, el SGBD rechaza la operación (\emph{restrict}/\emph{no action}). En el estándar SQL, estas reacciones pueden configurarse mediante \sql{ON DELETE} y \sql{ON UPDATE} con las acciones \sql{CASCADE} (propaga el cambio o borrado a las tuplas hijas), \sql{SET NULL} (pone a nulo la clave ajena) o \sql{SET DEFAULT} (asigna el valor por defecto de la columna).
+
+\begin{nota}[Soporte de acciones referenciales en Oracle]
+Oracle admite nativamente \sql{ON DELETE CASCADE} y \sql{ON DELETE SET NULL}. No implementa \sql{ON UPDATE CASCADE} ni \sql{ON DELETE SET DEFAULT} de forma declarativa en la clave ajena; cuando se requiere propagar actualizaciones de clave, debe recurrirse a disparadores o a claves diferibles.
+\end{nota}
+
+Cuando dos tablas se referencian mutuamente (el problema del «huevo y la gallina»), resulta imposible insertar la primera tupla si ambas claves ajenas se comprueban inmediatamente tras cada sentencia. La solución consiste en declarar la restricción como diferible (\sql{INITIALLY DEFERRED DEFERRABLE}), de modo que el gestor posponga su verificación hasta el momento del \sql{COMMIT}:
+
+\begin{sqlcode}[caption=Comprobación referencial diferida para referencias circulares]
+CREATE TABLE gallina (
+  gID int PRIMARY KEY,
+  hID int
+);
+
+CREATE TABLE huevo (
+  hID int PRIMARY KEY,
+  gID int
+);
+
+ALTER TABLE gallina ADD CONSTRAINT gallina_fk
+  FOREIGN KEY (hID) REFERENCES huevo(hID)
+  INITIALLY DEFERRED DEFERRABLE;
+
+ALTER TABLE huevo ADD CONSTRAINT huevo_fk
+  FOREIGN KEY (gID) REFERENCES gallina(gID)
+  INITIALLY DEFERRED DEFERRABLE;
+
+INSERT INTO gallina VALUES (1, 2);
+INSERT INTO huevo VALUES (2, 1);
+COMMIT;
+\end{sqlcode}
+
+\subsection{Aserciones, modificación y eliminación de tablas}
+
+Para restricciones que involucran varias tablas simultáneamente, el estándar SQL define las aserciones mediante \sql{CREATE ASSERTION}:
+
+\begin{sqlcode}[caption=Aserción multi-tabla en el estándar SQL (no implementada en Oracle)]
+CREATE ASSERTION comprobar_salarios CHECK (
+  NOT EXISTS (
+    SELECT *
+    FROM empleados
+    WHERE empleados.salario < (SELECT min(salario) FROM tabla_salarial)
+  )
+);
+\end{sqlcode}
+
+Dado que Oracle no soporta \sql{CREATE ASSERTION}, este tipo de reglas entre tablas se implementa en la práctica mediante disparadores (\emph{triggers}), tal como se estudia en la sección~\ref{sec:sql-plsql}.
+
+Por otro lado, los esquemas existentes pueden evolucionar mediante \sql{ALTER TABLE} y eliminarse con \sql{DROP TABLE}:
+
+\begin{sqlcode}[caption=Modificación y borrado de tablas con ALTER TABLE y DROP TABLE]
+ALTER TABLE empleados ADD direccion CHAR(100);
+ALTER TABLE empleados MODIFY direccion VARCHAR2(1000);
+ALTER TABLE empleados DROP COLUMN direccion;
+ALTER TABLE empleados ADD PRIMARY KEY (nss);
+ALTER TABLE empleados MODIFY nombre NOT NULL;
+ALTER TABLE gallina DROP CONSTRAINT gallina_fk;
+
+DROP TABLE departamentos;
+DROP TABLE empleados CASCADE CONSTRAINTS;
+\end{sqlcode}
+
+La cláusula \sql{CASCADE CONSTRAINTS} en Oracle fuerza la eliminación de las restricciones de clave ajena en otras tablas que referencien a la tabla eliminada.
+
+\subsection{Esquema completo de la base de datos \rel{EMPLEADOS}}
+
+El guion completo de creación de la base de datos de ejemplo utilizada en las prácticas (\texttt{c-base.sql}) ilustra el orden correcto de creación, la definición de restricciones \sql{CHECK} y el uso de \sql{ALTER TABLE} para añadir la clave ajena \texttt{emp\_fk\_2} una vez creada la tabla \rel{DEPARTAMENTOS}:
+
+\begin{sqlcode}[caption=Guion completo de creación de la BD EMPLEADOS (c-base.sql)]
+drop table empleados cascade constraints;
+create table empleados (
+  nombre    varchar2(15) not null,
+  apellidos varchar2(30) not null,
+  nss       varchar2(9),
+  fnac      date,
+  direccion varchar2(35),
+  sexo      varchar2(1),
+  salario   number(8),
+  supernss  varchar2(9),
+  depno     number(2),
+  constraint emp_cp   primary key (nss),
+  constraint emp_sx   check (sexo in ('h', 'm')),
+  constraint emp_sl   check (salario > 0),
+  constraint emp_fk_1 foreign key (supernss) references empleados(nss)
+);
+
+drop table departamentos cascade constraints;
+create table departamentos (
+  nombre  varchar2(15) not null,
+  depno   number(2),
+  jefenss varchar2(9),
+  fjefe   date,
+  constraint dep_cp primary key (depno),
+  constraint dep_fk foreign key (jefenss) references empleados(nss)
+);
+
+alter table empleados
+  add constraint emp_fk_2 foreign key (depno) references departamentos(depno);
+
+drop table localizaciones cascade constraints;
+create table localizaciones (
+  depno     number(2),
+  localidad varchar2(15),
+  constraint loc_cp primary key (depno, localidad),
+  constraint loc_fk foreign key (depno) references departamentos(depno)
+);
+
+drop table proyectos cascade constraints;
+create table proyectos (
+  nombre    varchar2(20) not null,
+  proyno    number(2),
+  localidad varchar2(10),
+  depno     number(2),
+  constraint proy_cp primary key (proyno),
+  constraint proy_fk foreign key (depno) references departamentos(depno)
+);
+
+drop table trabajar cascade constraints;
+create table trabajar (
+  nss    varchar2(9),
+  proyno number(2),
+  horas  number(4,1),
+  constraint trab_cp   primary key (nss, proyno),
+  constraint trab_fk_1 foreign key (nss) references empleados(nss),
+  constraint trab_fk_2 foreign key (proyno) references proyectos(proyno),
+  constraint trab_hr   check (horas >= 0)
+);
+
+drop table familiares cascade constraints;
+create table familiares (
+  nss      varchar2(9),
+  nombre   varchar2(15),
+  sexo     varchar2(1),
+  fnac     date,
+  relacion varchar2(10),
+  constraint fam_cp primary key (nss, nombre),
+  constraint fam_fk foreign key (nss) references empleados(nss),
+  constraint fam_sx check (sexo in ('h', 'm')),
+  constraint fam_rl check (relacion in ('hijo', 'conyuge', 'hija'))
+);
+\end{sqlcode}
+
+\begin{aviso}[Diagramas tabulares de integridad referencial no verificados]
+En las diapositivas de laboratorio sobre DDL (págs.~13--32), las trazas paso a paso de \sql{INSERT}, \sql{UPDATE} y \sql{DELETE} sobre \rel{DEPARTAMENTOS} y \rel{EMPLEADOS} aparecen en figuras cuyas filas numéricas completas no figuraban en el texto extraído y no se han inspeccionado visualmente. Las reglas expuestas en esta sección recogen fielmente el comportamiento del estándar y de Oracle descrito en dichas láminas.
+\end{aviso}
+
+% ==============================================================================
+\section{Transacciones, vistas, control de acceso e índices}
+\label{sec:sql-ddl2}
+% ==============================================================================
+
+\subsection{Control de transacciones}
+
+Una \textbf{transacción} es una secuencia de sentencias SQL que Oracle trata como una unidad atómica de trabajo: los cambios no se hacen permanentes ni visibles para otros usuarios hasta que la transacción finaliza con éxito.
+\begin{itemize}
+  \item \textbf{Inicio:} al conectarse a la base de datos (con la primera sentencia ejecutable) o inmediatamente después de un \sql{COMMIT} o \sql{ROLLBACK}.
+  \item \textbf{Finalización:} explícitamente mediante \sql{COMMIT} (confirma y persiste los cambios) o \sql{ROLLBACK} (deshace todos los cambios desde el inicio de la transacción), o implícitamente al desconectarse o ejecutar una sentencia DDL (\sql{CREATE}, \sql{DROP}, \sql{ALTER}), que provoca un \sql{COMMIT} automático.
+  \item \textbf{Puntos de salvaguarda:} pueden definirse marcas intermedias mediante \texttt{savepoint mimarca1;} para deshacer parcialmente trabajo dentro de una transacción larga.
+\end{itemize}
+
+\subsection{Vistas y actualización a través de vistas}
+
+Una \textbf{vista} es una tabla virtual cuyo contenido se calcula dinámicamente a partir de una consulta sobre una o más tablas base (u otras vistas). Las consultas formuladas sobre una vista son traducidas internamente por el SGBD a consultas equivalentes sobre las tablas base subyacentes \cite{Connolly05}.
+
+\begin{sqlcode}[caption={Creación, renombrado de atributos, consulta y borrado de vistas}]
+REM Vista para los empleados del departamento 1
+CREATE VIEW emp_depno_1 AS
+  SELECT nss, nombre
+  FROM empleados
+  WHERE depno = 1;
+
+REM Redefinición renombrando columnas
+CREATE OR REPLACE VIEW emp_depno_1 (SSN, name) AS
+  SELECT nss, nombre
+  FROM empleados
+  WHERE depno = 1;
+
+REM Consulta combinando una vista y tablas base
+SELECT e.nombre, e.nss, p.nombre, p.proyno
+FROM emp_depno_1 e, trabajar, proyectos p
+WHERE (e.nss = trabajar.nss) AND (p.proyno = trabajar.proyno);
+
+DROP VIEW emp_depno_1;
+\end{sqlcode}
+
+No todas las vistas permiten ejecutar operaciones \sql{INSERT}, \sql{UPDATE} o \sql{DELETE} sobre ellas. Para que una vista sea \textbf{actualizable} según el estándar SQL deben cumplirse estas condiciones:
+\begin{enumerate}
+  \item La consulta definitoria accede únicamente a una tabla base $R$, sin \sql{DISTINCT}, \sql{GROUP BY}, \sql{HAVING} ni funciones de agregación.
+  \item La cláusula \sql{WHERE} de la vista no contiene subconsultas que referencien a la propia tabla $R$.
+  \item Los atributos del \sql{SELECT} permiten traducir cada inserción en la vista en una tupla válida de $R$ (los atributos omitidos aceptan \sql{NULL} o poseen un valor \sql{DEFAULT}).
+\end{enumerate}
+
+Aun cumpliendo estas condiciones, omitir columnas filtradas genera efectos indeseados: si la vista \texttt{emp\_depno\_1} solo proyecta \texttt{(nss, nombre)} con filtro \texttt{WHERE depno = 1}, una inserción directa asignará valor nulo al departamento en la tabla base \rel{EMPLEADOS}, por lo que el nuevo registro no aparecerá en la propia vista. Añadir el atributo \attr{depno} a la definición de la vista (o utilizar un disparador \sql{INSTEAD OF}) evita esta anomalía.
+
+\subsection{Control de acceso discrecional e índices}
+
+El control de acceso discrecional regula mediante un conjunto de privilegios (\sql{SELECT}, \sql{INSERT}, \sql{UPDATE}, \sql{DELETE}, \sql{REFERENCES} y \sql{ALL PRIVILEGES}) las acciones que cada usuario o rol puede efectuar sobre tablas y vistas. El propietario de un objeto concede permisos con \sql{GRANT} ---pudiendo autorizar su reenvío mediante \sql{WITH GRANT OPTION} o concederlos a todos los usuarios presentes y futuros con \sql{PUBLIC}--- y los retira con \sql{REVOKE}:
+
+\begin{sqlcode}[caption=Concesión y revocación de privilegios en SQL]
+GRANT ALL PRIVILEGES ON empleados TO gestor WITH GRANT OPTION;
+GRANT SELECT, UPDATE (salario) ON empleados TO contabilidad, personal;
+GRANT SELECT ON empleados TO PUBLIC;
+
+REVOKE INSERT ON empleados FROM userB CASCADE;
+\end{sqlcode}
+
+Para crear una vista, el usuario necesita permiso \sql{SELECT} sobre las tablas consultadas (y \sql{REFERENCES} sobre las columnas referenciadas en el estándar). Si posteriormente el propietario ejecuta \sql{REVOKE SELECT ON empleados FROM userB CASCADE;}, los objetos dependientes creados por \texttt{userB} (como una vista \texttt{v\_emp\_dep\_1}) que quedarían «abandonados» sin permisos suficientes son revocados o invalidados en cascada; con \sql{RESTRICT}, la revocación se rechaza si existen dependencias.
+
+\begin{aviso}[Grafo de propagación de privilegios no verificado visualmente]
+En las páginas 21--25 de las diapositivas de laboratorio DDL~II se ilustra gráficamente una cadena de concesiones (\texttt{userA} a \texttt{userE}) previa a \sql{REVOKE ... CASCADE}. Dado que el texto extraído no recoge las flechas completas del diagrama y la imagen no ha sido inspeccionada, no se reproduce aquí ese grafo concreto para evitar conjeturar enlaces entre usuarios.
+\end{aviso}
+
+Finalmente, para acelerar las búsquedas sobre atributos utilizados con frecuencia en cláusulas \sql{WHERE} o en condiciones de reunión, se crean estructuras auxiliares denominadas \textbf{índices}:
+
+\begin{sqlcode}[caption=Creación y eliminación de índices]
+CREATE INDEX ciudades ON localizaciones(ciudad);
+DROP INDEX ciudades;
+\end{sqlcode}
+
+% ==============================================================================
+\section{Lenguaje de Manipulación de Datos (DML): actualización y consultas básicas}
+\label{sec:sql-dml1}
+% ==============================================================================
+
+\subsection{Inserción, modificación y borrado de tuplas}
+
+Las operaciones de escritura sobre una tabla son \sql{INSERT}, \sql{UPDATE} y \sql{DELETE}. Al poblar una base de datos con claves ajenas cíclicas o autorreferenciadas ---como ocurre en \rel{EMPLEADOS} (\attr{supernss} y \attr{depno}) y \rel{DEPARTAMENTOS} (\attr{jefenss})---, el guion de carga (\texttt{i-todo.sql}) inserta primero los empleados con sus claves ajenas a \sql{NULL}, actualiza las relaciones de supervisión, inserta los departamentos y completa finalmente el atributo \attr{depno} de cada empleado.
+
+\begin{sqlcode}[caption=Patrón de carga representativo (extracto de i-todo.sql) y DML de modificación]
+REM Inserciones representativas en EMPLEADOS (claves ajenas inicialmente NULL)
+insert into empleados values
+  ('John','Smith','123456789','09-JAN-55','731 Fondren, Houston, TX','h',30000,null,null);
+insert into empleados values
+  ('Franklin','Wong','333445555','08-DEC-45','638 Voss, Houston, TX','h',40000,null,null);
+
+REM Inserción representativa en DEPARTAMENTOS una vez existen los jefes
+insert into departamentos values
+  ('Research',5,'333445555','22-MAY-78');
+
+REM Actualización de supervisores y asignación departamental
+update empleados set supernss = '333445555' where nss = '123456789';
+update empleados set depno = 5 where nss in ('123456789', '333445555');
+
+REM Ejemplo de borrado condicional (sin WHERE eliminaría todas las filas)
+delete from empleados where depno = 1;
+\end{sqlcode}
+
+\subsection{Consultas básicas sobre una tabla}
+
+La sentencia fundamental de consulta es \sql{SELECT ... FROM ... [WHERE ...] [ORDER BY ...]}. En la cláusula \sql{SELECT} puede emplearse \texttt{*} para recuperar todas las columnas, \sql{DISTINCT} para suprimir tuplas repetidas en el resultado, alias de columna (\sql{AS}) y expresiones aritméticas (\texttt{+}, \texttt{-}, \texttt{*}, \texttt{/}) sobre columnas numéricas. En \sql{WHERE} se admiten comparaciones con \sql{NULL} (\sql{IS NULL}, \sql{IS NOT NULL}), pertenencia a conjuntos (\sql{IN}, \sql{NOT IN}), rangos inclusivos (\sql{BETWEEN a AND b}), búsqueda de patrones con \sql{LIKE} (usando el comodín de varios caracteres y \texttt{\_} para un carácter) y conectivos lógicos con precedencia \sql{()}, \sql{NOT}, \sql{AND}, \sql{OR}.
+
+En Oracle, las fechas se manejan habitualmente mediante \sql{TO\_CHAR} (formateo de salida), \sql{TO\_DATE} (conversión de entrada), \sql{SYSDATE} sobre la tabla ficticia \texttt{DUAL} y el parámetro de sesión \texttt{NLS\_DATE\_FORMAT}.
+
+\begin{sqlcode}[caption=Consultas DML básicas sobre una tabla en Oracle (Laboratorio DML 1)]
+REM Selección con filtrado de nulos, rangos, conjuntos y patrones
+select nombre, apellidos from empleados where fnac > '31-dec-80';
+select nss, nombre from empleados where depno in (1, 3, 5);
+select nss, nombre from empleados where depno between 1 and 5;
+select nss, nombre from empleados where direccion like '%Houston%';
+select nombre from empleados where fnac is not null;
+
+REM Alias de tabla y columna, DISTINCT y aritmética
+select nombre as name from empleados e where e.salario > 1000;
+select distinct nombre from empleados where depno between 1 and 5;
+select nss, salario, salario * 0.90 as salario_reducido from empleados;
+
+REM Manejo de fechas y ordenación por múltiples criterios
+select sysdate from dual;
+alter session set nls_date_format = 'DD-MON-YYYY';
+select nss, to_char(fnac, 'dd-mm-yyyy') as fnac from empleados;
+insert into empleados (nss, nombre, apellidos, fnac)
+  values ('99999999', 'Luis', 'Arranz Sanz', to_date('20-may-2008', 'dd-mm-yyyy'));
+
+select nss, fnac from empleados
+where depno between 1 and 5
+order by fnac, nss;
+\end{sqlcode}
+
+% ==============================================================================
+\section{Consultas avanzadas: agregación, subconsultas, reuniones y división}
+\label{sec:sql-dml-avanzado}
+% ==============================================================================
+
+\subsection{Funciones de agregación, \sql{GROUP BY} y \sql{HAVING}}
+
+SQL dispone de las funciones agregadas \sql{AVG}, \sql{SUM}, \sql{MIN}, \sql{MAX} y \sql{COUNT} (donde \texttt{COUNT(*)} cuenta filas y \texttt{COUNT(DISTINCT col)} cuenta valores distintos no nulos). Cuando se desea aplicar estas funciones por subgrupos de tuplas se utiliza \sql{GROUP BY}:
+
+\begin{enumerate}
+  \item Primero se filtran las filas individuales que cumplen la cláusula \sql{WHERE}.
+  \item A continuación se agrupan las filas según los valores de los atributos en \sql{GROUP BY}. Toda columna proyectada en \sql{SELECT} que no forme parte de una función agregada debe figurar obligatoriamente en \sql{GROUP BY}.
+  \item Por último, la cláusula \sql{HAVING} filtra los grupos resultantes evaluando condiciones sobre sus valores agregados.
+\end{enumerate}
+
+\begin{sqlcode}[caption=Consultas de agregación y agrupación con GROUP BY y HAVING]
+REM Agregación global
+select avg(salario), count(*) from empleados;
+select count(distinct localidad) from proyectos;
+
+REM Salario medio de los departamentos con media superior a 33000
+select depno, avg(salario)
+from empleados
+group by depno
+having avg(salario) > 33000;
+
+REM Total salarial de empleados varones por departamento
+select depno, sum(salario)
+from empleados
+where sexo = 'h'
+group by depno;
+
+REM Total de horas por proyecto y filtro combinado WHERE + HAVING
+select proyno, sum(horas) from trabajar group by proyno;
+
+select nss, sum(horas)
+from trabajar
+where nss in (select nss from empleados where sexo = 'm')
+group by nss
+having count(*) > 1;
+\end{sqlcode}
+
+\subsection{Consultas anidadas (subconsultas) y operadores de conjuntos}
+
+Una subconsulta es una sentencia \sql{SELECT} encerrada entre paréntesis dentro de otra consulta (habitualmente en \sql{WHERE}). Si devuelve un único valor escalar puede compararse con \texttt{=}, \texttt{>}, etc.; si devuelve un conjunto de valores de una columna se combina con \sql{IN}, \sql{NOT IN}, \sql{ANY} (algún elemento) o \sql{ALL} (todos los elementos). Además, las \textbf{subconsultas correlacionadas} con \sql{EXISTS} o \sql{NOT EXISTS} evalúan si el conjunto devuelto para cada tupla externa es no vacío o vacío respectivamente.
+
+Por su parte, los operadores de conjuntos \sql{UNION}, \sql{INTERSECT} y \sql{MINUS} (diferencia en Oracle; \sql{EXCEPT} en el estándar ISO) combinan resultados de consultas con el mismo número de columnas y tipos compatibles.
+
+\begin{sqlcode}[caption={Subconsultas escalares, cuantificadas, correlacionadas y operadores de conjuntos}]
+REM Subconsulta escalar: empleados que ganan más que la media
+select nombre, salario
+from empleados
+where salario > (select avg(salario) from empleados);
+
+REM Cuantificación ALL: salario superior al de todos los del dpto. 5
+select nombre
+from empleados
+where salario > ALL (select salario from empleados where depno = 5);
+
+REM Subconsulta correlacionada con EXISTS: empleados con alguna hija
+select nombre
+from empleados e
+where exists (
+  select *
+  from familiares
+  where nss = e.nss and relacion = 'hija'
+);
+
+REM Unión de resultados compatibles
+(select nombre from empleados where depno = 4)
+UNION
+(select nombre from empleados where depno = 5);
+\end{sqlcode}
+
+\subsection{Consultas con varias tablas, reuniones y división en SQL}
+
+Para cruzar información de varias tablas pueden enumerarse en \sql{FROM} estableciendo la condición de reunión en \sql{WHERE} (imprescindible en autorreuniones mediante alias como \texttt{e1}, \texttt{e2}), o bien emplear la sintaxis explícita estándar \sql{INNER JOIN ... ON} y sus variantes externas \sql{LEFT OUTER JOIN}, \sql{RIGHT OUTER JOIN} y \sql{FULL OUTER JOIN}.
+
+Finalmente, SQL no dispone de un operador directo para la \textbf{división} del álgebra relacional. Para resolver consultas universales como «encontrar los empleados que trabajan en \emph{todos} los proyectos», se reformula el enunciado mediante doble negación lógica: \emph{empleados para los que no existe ningún proyecto en el que no trabajen} \cite{Connolly05, Elmasri02}.
+
+\begin{sqlcode}[caption={Reuniones internas, autorreuniones y división mediante doble NOT EXISTS}]
+REM Reunión en WHERE vs. sintaxis explícita INNER JOIN
+select e.nss, e.nombre, d.depno, d.nombre
+from empleados e, departamentos d
+where e.depno = d.depno;
+
+select e.nss, e.nombre, d.depno, d.nombre
+from empleados e INNER JOIN departamentos d
+  ON e.depno = d.depno;
+
+REM Autorreunión: salario superior al de algún empleado del dpto. 5
+select e1.nombre, e1.apellidos, e1.nss
+from empleados e1, empleados e2
+where e1.salario > e2.salario and e2.depno = 5;
+
+REM División en SQL: empleados que trabajan en todos los proyectos
+select e.nss
+from empleados e
+where not exists (
+  select p.proyno
+  from proyectos p
+  where not exists (
+    select *
+    from trabajar t
+    where t.nss = e.nss and p.proyno = t.proyno
+  )
+);
+\end{sqlcode}
+
+% ==============================================================================
+\section{Programación en Oracle: PL/SQL y disparadores (\emph{triggers})}
+\label{sec:sql-plsql}
+% ==============================================================================
+
+\subsection{Fundamentos de PL/SQL}
+
+\textbf{PL/SQL} (\emph{Procedural Language/SQL}) extiende SQL en Oracle con declaración de variables, estructuras de control (\sql{IF ... THEN ... ELSIF ... ELSE ... END IF}, bucles \sql{WHILE ... LOOP} y \sql{FOR ... IN ... LOOP}), manejo de excepciones y subprogramas almacenados \cite{Connolly05}. La unidad básica es el \textbf{bloque}, con secciones \texttt{DECLARE} (opcional), \texttt{BEGIN ... END;} (obligatoria) y \texttt{EXCEPTION} (opcional). Los operadores \texttt{\%TYPE} y \texttt{\%ROWTYPE} vinculan dinámicamente el tipo de una variable al de una columna o fila de una tabla existente.
+
+Los procedimientos almacenados (\sql{CREATE OR REPLACE PROCEDURE}) admiten parámetros en modo \sql{IN} (solo lectura), \sql{OUT} (solo escritura) e \sql{INOUT} (lectura y escritura), declarando tipos sin restricciones de longitud (por ejemplo \texttt{VARCHAR}, no \texttt{VARCHAR(14)}). En SQL*Plus, tras escribir un bloque o procedimiento, se envía al servidor poniendo un punto (\texttt{.}) en una línea seguido de \texttt{run;} o directamente una barra (\texttt{/}).
+
+\begin{sqlcode}[caption=Declaración con \%TYPE/\%ROWTYPE y procedimiento almacenado en PL/SQL]
+DECLARE
+  midep    departamentos.nombre%TYPE;
+  tupladep departamentos%ROWTYPE;
+BEGIN
+  null;
+END;
+/
+
+create table t2 (a integer, b integer);
+
+CREATE OR REPLACE PROCEDURE ins_tuplas2 (a IN NUMBER, b OUT NUMBER) IS
+BEGIN
+  b := 100;
+  insert into t2 values (a, b);
+END ins_tuplas2;
+.
+run;
+
+DECLARE
+  v number;
+BEGIN
+  ins_tuplas2(11, v);
+END;
+.
+run;
+\end{sqlcode}
+
+\subsection{Disparadores (\emph{triggers}) en Oracle}
+
+Un \textbf{disparador} (\emph{trigger}) es un bloque PL/SQL almacenado en la base de datos que se ejecuta \emph{implícitamente} de forma transparente al usuario cuando sucede un evento especificado (por ejemplo, \sql{INSERT}, \sql{UPDATE} o \sql{DELETE} sobre una tabla o vista). Consta de tres componentes: el \textbf{evento} que lo activa, una \textbf{restricción} opcional (\sql{WHEN}) y la \textbf{acción} PL/SQL a ejecutar \cite{Connolly05, Silberschatz06}.
+
+Los disparadores se clasifican según dos criterios ortogonales:
+\begin{itemize}
+  \item \textbf{Nivel de ejecución:} a nivel de tupla (\sql{FOR EACH ROW}, se dispara una vez por cada fila afectada y permite acceder a los registros \texttt{:NEW} y \texttt{:OLD}; en la cláusula \sql{WHEN} se escriben sin dos puntos y sin subconsultas) o a nivel de sentencia (\emph{statement-level}, omitiendo \sql{FOR EACH ROW}, se ejecuta una sola vez por orden DML).
+  \item \textbf{Momento de ejecución:} \sql{BEFORE} (antes del evento), \sql{AFTER} (después del evento) o \sql{INSTEAD OF} (sustituye la operación, exclusivo de vistas).
+\end{itemize}
+
+\begin{nota}[Restricciones de tabla mutante y gestión de disparadores en Oracle]
+Dentro del cuerpo de un disparador de fila, Oracle prohíbe modificar ---y en general consultar en disparadores \sql{FOR EACH ROW}--- la misma tabla cuya modificación disparó el trigger, así como alterar tablas enlazadas con ella por restricciones activas de clave ajena en conflicto. Los disparadores pueden inspeccionarse en \texttt{USER\_TRIGGERS}, depurarse con \texttt{show errors trigger <nombre>}, activarse/desactivarse con \texttt{alter trigger <nombre> enable|disable;} y eliminarse con \texttt{drop trigger <nombre>;}.
+\end{nota}
+
+A continuación se reúnen tres casos prácticos representativos de laboratorio: la copia reactiva de facturas, la actualización segura sobre vistas con \sql{INSTEAD OF} y la sustitución de una aserción multi-tabla mediante \texttt{raise\_application\_error}:
+
+\begin{sqlcode}[caption={Ejemplos de triggers AFTER INSERT, INSTEAD OF sobre vista y control salarial}]
+REM 1. Replicación automática de facturas enviadas como no pagadas
+create or replace trigger facturas_impagadas
+after insert on facturas_enviadas
+for each row
+begin
+  insert into facturas_no_pagadas
+    values (:new.Numfact, :new.Fecha, :new.Total, :new.CIF);
+end;
+/
+
+REM 2. Vista de empleados del dpto. 1 protegida con INSTEAD OF INSERT
+create or replace view v_emp_dep1 as
+  select nss, nombre, depno from misempleados where depno = 1;
+
+create or replace trigger t_insert_emp_dep1
+instead of insert on v_emp_dep1
+for each row
+begin
+  if (:new.depno != 1) then
+    insert into misempleados values (:new.nss, :new.nombre, NULL, 1);
+  else
+    insert into misempleados values (:new.nss, :new.nombre, NULL, :new.depno);
+  end if;
+end t_insert_emp_dep1;
+/
+
+REM 3. Equivalente en Oracle de CREATE ASSERTION para salario mínimo
+create or replace trigger t_control_salarial
+before insert or update of salario on empsalario
+for each row
+declare
+  salmin number(38);
+begin
+  select min(salario) into salmin from tabla_salarial;
+  if (salmin > :new.salario) then
+    raise_application_error(-20001, 'Salario inferior al mínimo permitido');
+  end if;
+end t_control_salarial;
+/
+\end{sqlcode}
+
+\subsection{Caso práctico integrador: integridad referencial diferida y actualización automática de jefe}
+
+En el ejercicio de introducción al uso de triggers en Oracle se combinan restricciones referenciales circulares diferibles con un disparador \sql{AFTER UPDATE OF jefenss} sobre \texttt{departamentos2} que actualiza automáticamente el supervisor (\attr{supernss}) de todos los empleados de ese departamento en \texttt{empleados2}, comportamiento que la integridad referencial estándar no puede expresar por sí sola:
+
+\begin{sqlcode}[caption={Ejercicio integrador: esquema circular diferible, carga inicial y trigger act\_jefe}]
+drop table empleados2 cascade constraints;
+create table empleados2 (
+  nombre   varchar2(15) not null,
+  nss      varchar2(9),
+  sexo     varchar2(1),
+  supernss varchar2(9),
+  depno    number(2),
+  constraint emp2_cp   primary key (nss),
+  constraint emp2_sx   check (sexo in ('h', 'm')),
+  constraint emp2_fk_1 foreign key (supernss) references empleados2(nss)
+);
+
+drop table departamentos2 cascade constraints;
+create table departamentos2 (
+  nombre  varchar2(15) not null,
+  depno   number(2),
+  jefenss varchar2(9),
+  constraint dep2_cp primary key (depno),
+  constraint dep2_fk foreign key (jefenss) references empleados2(nss)
+);
+
+alter table empleados2
+  add constraint emp2_fk_2 foreign key (depno) references departamentos2(depno)
+  initially deferred deferrable;
+
+REM Carga representativa (la clave emp2_fk_2 se valida al hacer COMMIT)
+insert into empleados2 values ('Juan',  '12345', 'h', null,    1);
+insert into empleados2 values ('Pedro', '22222', 'h', '12345', 1);
+insert into departamentos2 values ('Dep1', 1, '12345');
+commit;
+
+REM Trigger que actualiza el supervisor al cambiar el jefe de departamento
+create or replace trigger act_jefe
+after update of jefenss on departamentos2
+for each row
+begin
+  update empleados2
+  set supernss = :new.jefenss
+  where depno = :new.depno;
+end;
+.
+run;
+\end{sqlcode}

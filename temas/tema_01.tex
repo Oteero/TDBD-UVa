@@ -1,0 +1,151 @@
+\chapter{Introducción a las Bases de Datos}
+
+\begin{nota}[Objetivos y referencias del tema]
+Este capítulo introduce el concepto de sistema de bases de datos, analiza por qué surgieron frente a los sistemas de ficheros tradicionales y examina sus ventajas, propiedades transaccionales e inconvenientes. Los contenidos siguen la estructura de las sesiones expositivas y se corresponden con los apartados 1.1, 1.2, 1.3 y 1.6 de~\cite{Connolly05}, pudiendo ampliarse en~\cite{Silberschatz06} y~\cite{Elmasri02}. Al finalizar su estudio se pretende:
+\begin{itemize}
+  \item Comprender las ventajas que aporta el uso de bases de datos, así como cuándo y para qué resultan útiles estos sistemas.
+  \item Adquirir criterio para discriminar en qué escenarios conviene emplear una base de datos y en cuáles no es necesario o adecuado.
+\end{itemize}
+\end{nota}
+
+\section{Ámbito de aplicación y relevancia de las bases de datos}
+
+Las bases de datos constituyen la infraestructura fundamental para el almacenamiento, la organización y la consulta de información en la práctica totalidad de los sistemas informáticos actuales. Su presencia abarca desde la gestión interna de organizaciones hasta los servicios masivos accesibles a través de Internet:
+
+\begin{itemize}
+  \item \textbf{Gestión empresarial e institucional:} mantienen la información operativa relevante de una organización, como cuentas y operaciones bancarias, transacciones comerciales, inventarios o expedientes de empleados.
+  \item \textbf{Soporte a otras aplicaciones:} actúan como capa de persistencia para sistemas gestores de contenidos (CMS), plataformas corporativas y herramientas de análisis de datos.
+  \item \textbf{Web y entornos distribuidos:} sustentan los servicios de consulta y recuperación de información a gran escala, tales como buscadores (Google), plataformas de comercio electrónico y multimedia (eBay, Amazon, YouTube), registros de datos biométricos o portales de administración electrónica (\emph{e-administración}).
+  \item \textbf{Registros especializados y masivos:} permiten almacenar de forma estructurada flujos continuos procedentes de sensores, información geográfica y registros de actividad de sistemas y aplicaciones.
+\end{itemize}
+
+Un aspecto crítico en todos estos entornos es la gestión de la \textbf{concurrencia}. En un sistema en producción tienen lugar múltiples actividades o transacciones de forma simultánea y en cualquier instante: por ejemplo, transferencias bancarias concurrentes, dos usuarios intentando adquirir simultáneamente el mismo artículo en una tienda en línea o dos agentes anotando o modificando el mismo dato a la vez. Por ello, las bases de datos se diseñan prestando especial atención a garantizar la \textbf{coherencia} y la \textbf{integridad} de los datos frente a accesos concurrentes y posibles fallos.
+
+\section{Los sistemas de ficheros y sus limitaciones}
+
+Antes de la generalización de los sistemas de bases de datos, las aplicaciones informáticas almacenaban su información directamente en ficheros independientes gestionados por el sistema operativo. En aquel enfoque tradicional, cada departamento o aplicación definía y mantenía sus propios archivos según sus necesidades inmediatas.
+
+\begin{ejemplo}[El caso DreamHome en un sistema de ficheros]
+Considérese una agencia inmobiliaria ficticia denominada \emph{DreamHome}~\cite{Connolly05}, que desea disponer de información sobre los inmuebles que gestiona para venta o alquiler, los potenciales compradores o inquilinos y su personal. En una organización basada en ficheros independientes, cada departamento mantiene sus propios formularios y archivos:
+\begin{itemize}
+  \item El \textbf{departamento de Ventas} gestiona la venta y el alquiler de propiedades. Cada potencial cliente rellena un formulario con sus datos y preferencias, y existe otro formulario para los inmuebles junto con los datos de sus propietarios. Sus ficheros responden a los esquemas:
+  \begin{itemize}
+    \item \esqrel{INMUEBLE}{\pk{nro\_inmueble}, calle, ciudad, código\_postal, tipo, piezas, renta, nro\_propietario}
+    \item \esqrel{PROPIETARIO}{\pk{nro\_propietario}, nombre, apellidos, dirección, tfno}
+    \item \esqrel{CLIENTE}{\pk{nro\_cliente}, nombre, apellidos, dirección, tfno, tipoPref, maxRenta}
+  \end{itemize}
+  \item El \textbf{departamento de Contratos} gestiona los contratos de alquiler en formularios donde figuran los datos del inmueble, del inquilino, del pago y del período de vigencia. Sus ficheros mantienen una estructura propia:
+  \begin{itemize}
+    \item \esqrel{ALQUILER}{\pk{nro\_contrato}, nro\_inmueble, nro\_cliente, renta, depósito, pagado, fecha\_inicio, fecha\_fin, duración}
+    \item \esqrel{INMUEBLE}{\pk{nro\_inmueble}, calle, ciudad, código\_postal, renta}
+    \item \esqrel{CLIENTE}{\pk{nro\_cliente}, nombre, apellidos, dirección, tfno}
+  \end{itemize}
+  \item El \textbf{departamento de Nóminas} almacena por separado la información relativa a cada miembro del personal y su salario.
+\end{itemize}
+Obsérvese cómo la información de inmuebles y clientes aparece repetida en los archivos de Ventas y Contratos con conjuntos de atributos parcialmente distintos.
+\end{ejemplo}
+
+El ejemplo de DreamHome pone de manifiesto los problemas estructurales propios de los sistemas de ficheros tradicionales~\cite{Connolly05}, resumidos en la Tabla~\ref{tab:t1_problemas_ficheros}:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Limitaciones de los sistemas de ficheros e impacto en DreamHome.}
+  \label{tab:t1_problemas_ficheros}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.28\textwidth} X @{}}
+    \toprule
+    Problema & Manifestación e impacto en el sistema \\
+    \midrule
+    Separación y aislamiento de los datos & Cada aplicación accede solo a sus propios ficheros. Obtener un listado combinado (por ejemplo, inmuebles disponibles filtrados por los requisitos del cliente y su historial de contratos) exige coordinar y cruzar manualmente archivos dispersos. \\
+    \addlinespace
+    Duplicación de datos & Los mismos datos (clientes y propiedades) se almacenan en varios departamentos, desperdiciando espacio y multiplicando las tareas de entrada y mantenimiento. \\
+    \addlinespace
+    Incoherencia & Consecuencia directa de la duplicación: si un cliente cambia de teléfono o un inmueble varía su renta en Ventas pero no en Contratos, el sistema pasa a contener información contradictoria. \\
+    \addlinespace
+    Dependencia de los datos & La estructura física y lógica de los registros está codificada dentro de los programas. Si se requiere ampliar la longitud de un campo (por ejemplo, las direcciones), es obligatorio modificar y recompilar todos los programas que leen o escriben ese fichero. \\
+    \addlinespace
+    Formatos incompatibles & Distintos departamentos o aplicaciones utilizan representaciones dispares (ficheros de texto plano frente a XML, JSON u otros formatos binarios), lo que dificulta el intercambio directo de información. \\
+    \addlinespace
+    Consultas fijas y proliferación de aplicaciones & Los programas se escriben para responder a peticiones predefinidas; cualquier nueva necesidad de consulta obliga a desarrollar una nueva aplicación específica. \\
+    \addlinespace
+    Ausencia de funcionalidad esencial & Carecen de mecanismos integrados y uniformes de seguridad (control de acceso), recuperación tras fallos y gestión de la concurrencia entre usuarios. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{La aproximación de bases de datos}
+
+Para superar las deficiencias de los sistemas de ficheros surge la aproximación orientada a bases de datos, en la que los datos dejan de pertenecer de forma aislada a cada aplicación y pasan a gestionarse como un recurso compartido y centralizado para toda la organización.
+
+\begin{definicion}[Base de datos]
+Una \textbf{base de datos} es una colección de datos relacionados y estructurados que presenta las siguientes características esenciales:
+\begin{enumerate}
+  \item Representa algún aspecto del mundo real, denominado \textbf{minimundo} o universo del discurso.
+  \item Constituye un conjunto de datos lógicamente coherente con un significado propio.
+  \item Se diseña, construye y puebla con un \textbf{propósito específico}, orientado a satisfacer las necesidades de información de una organización o comunidad de usuarios.
+  \item Contiene no solo los propios datos almacenados, sino también la definición o descripción de dichos datos, almacenada en el \textbf{diccionario de datos} (o catálogo del sistema).
+  \item Se fundamenta en la \textbf{abstracción de datos}, separando la representación lógica de la organización física subyacente.
+\end{enumerate}
+\end{definicion}
+
+Las bases de datos se crean y administran mediante un \textbf{Sistema Gestor de Bases de Datos (SGBD)}, que proporciona un \textbf{Lenguaje de Definición de Datos (DDL)} para especificar la estructura y las restricciones, y un \textbf{Lenguaje de Manipulación de Datos (DML)} para consultar y actualizar la información. Asimismo, el SGBD soporta diferentes \textbf{vistas} sobre los datos, adaptadas a los distintos grupos de usuarios. El proceso sistemático de decidir cuál debe ser la estructura de una base de datos para atender los requisitos de la organización se denomina \textbf{diseño de la base de datos}.
+
+En torno a un sistema de bases de datos intervienen distintos perfiles de usuarios con responsabilidades diferenciadas:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Perfiles de usuarios en un entorno de bases de datos.}
+  \label{tab:t1_usuarios}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.26\textwidth} X @{}}
+    \toprule
+    Perfil & Responsabilidades principales \\
+    \midrule
+    Administrador de la base de datos & Autoriza los accesos a la base de datos, coordina y supervisa su uso, y gestiona la adquisición y mantenimiento del software y hardware necesarios. \\
+    \addlinespace
+    Diseñador de la base de datos & Identifica los datos que deben almacenarse y elige las estructuras lógicas y físicas más adecuadas para representarlos. \\
+    \addlinespace
+    Ingenieros de software & Desarrollan las aplicaciones e interfaces que permiten a los usuarios finales acceder a la base de datos y operar sobre ella. \\
+    \addlinespace
+    Usuarios finales & Personal de la organización o clientes que consultan, actualizan o generan informes a partir de los datos mediante las aplicaciones o lenguajes de consulta disponibles. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Ventajas, transacciones e inconvenientes de las bases de datos}
+
+El uso de una arquitectura basada en bases de datos y SGBD aporta importantes beneficios frente a los sistemas de ficheros~\cite{Connolly05}:
+
+\begin{itemize}
+  \item \textbf{Definición y descripción única e integrada:} toda la estructura de datos queda recogida de forma centralizada en el diccionario de datos.
+  \item \textbf{Control de la redundancia:} al integrar los datos de los distintos departamentos, se elimina la duplicación innecesaria o se mantiene estrictamente controlada.
+  \item \textbf{Coherencia de los datos:} la reducción de duplicidades evita discrepancias entre distintas copias de un mismo hecho.
+  \item \textbf{Control de accesos concurrentes:} el SGBD coordina las operaciones simultáneas de múltiples usuarios para impedir interferencias y pérdidas de actualización.
+  \item \textbf{Restricción de accesos no autorizados:} incorpora mecanismos de autenticación y autorización por usuario o rol.
+  \item \textbf{Garantía de restricciones de integridad:} permite declarar reglas sobre los datos (claves, dominios, referencias) que el propio sistema hace cumplir automáticamente.
+  \item \textbf{Capacidad de inferencia:} a partir de la información integrada y de sus definiciones pueden deducirse o derivarse nuevos datos y consultas no previstas inicialmente.
+  \item \textbf{Múltiples interfaces de usuario:} ofrece lenguajes declarativos, formularios, informes e interfaces de programación adaptadas a cada perfil.
+  \item \textbf{Copias de seguridad y recuperación frente a fallos:} proporciona utilidades para respaldar los datos y restaurar un estado válido tras caídas de hardware o software.
+  \item \textbf{Independencia de datos y tratamientos:} permite modificar las estructuras de almacenamiento o el esquema sin reescribir las aplicaciones existentes.
+  \item \textbf{Gestión de transacciones:} asegura la ejecución fiable de conjuntos complejos de operaciones sobre los datos.
+\end{itemize}
+
+\begin{definicion}[Transacción y propiedades ACID]
+Una \textbf{transacción} es un grupo de operaciones sobre la base de datos que constituyen una única unidad lógica de trabajo. Toda transacción bien diseñada debe satisfacer cuatro propiedades fundamentales conocidas por el acrónimo \textbf{ACID}:
+\begin{enumerate}
+  \item \textbf{Atomicidad (\emph{Atomicity}):} sigue el principio de <<todo o nada>>; o bien se ejecutan todas las operaciones de la transacción, o no se aplica el efecto de ninguna de ellas.
+  \item \textbf{Coherencia (\emph{Consistency}):} la ejecución de la transacción transforma la base de datos desde un estado consistente (que cumple todas las restricciones de integridad) a otro estado que también es consistente.
+  \item \textbf{Aislamiento (\emph{Isolation}):} cada transacción se ejecuta de forma independiente, como si no hubiera ninguna otra transacción ejecutándose de manera simultánea sobre la base de datos.
+  \item \textbf{Permanencia (\emph{Durability}):} una vez que una transacción se ha completado y confirmado con éxito, sus efectos sobre la base de datos persisten de forma definitiva y no se pierden ante fallos posteriores.
+\end{enumerate}
+\end{definicion}
+
+A pesar de sus ventajas, la adopción de un SGBD conlleva ciertos \textbf{inconvenientes} que deben valorarse antes de decidir su implantación:
+
+\begin{itemize}
+  \item \textbf{Coste de instalación y despliegue:} la adquisición e implantación de sistemas gestores corporativos puede resultar costosa, aunque este inconveniente es cada vez menor gracias a soluciones gratuitas o ligeras como MySQL y SQLite, o al acceso mediante servicios web en la nube.
+  \item \textbf{Necesidad de personal especializado:} la administración, optimización y diseño correcto de una base de datos exige perfiles técnicos cualificados.
+  \item \textbf{Sobrecoste de software adicional:} las funcionalidades avanzadas de seguridad, comprobación continua de integridad y recuperación frente a fallos incrementan la complejidad del sistema y los recursos computacionales requeridos.
+\end{itemize}
+
+\begin{aviso}[Diagrama pendiente de revisión]
+La diapositiva 19 del material de clase (\emph{Algunas bases de datos actuales}) contiene únicamente material gráfico (logotipos o referencias visuales no presentes en el texto extraído). Se omite su reconstrucción gráfica para evitar introducir contenido no verificado en las fuentes del tema.
+\end{aviso}

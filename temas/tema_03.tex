@@ -1,0 +1,240 @@
+\chapter{Metodología de Diseño de Bases de Datos}
+
+\begin{nota}[Objetivos y referencias del tema]
+Este capítulo aborda la integración de las bases de datos dentro de los sistemas de información, el ciclo de vida de desarrollo, las fases de modelado conceptual, lógico y físico, los criterios de selección de un SGBD y la aplicación de las primeras fases metodológicas sobre casos prácticos. Sus contenidos se corresponden con los apartados 9.2, 9.6.3, 9.7, 15.1 y 15.2 de~\cite{Connolly05}, con referencias adicionales en~\cite{Silberschatz06} y~\cite{Elmasri02}. Los objetivos específicos son:
+\begin{itemize}
+  \item Entender el papel que desempeñan los sistemas de bases de datos dentro de los sistemas de información.
+  \item Conocer las fases habituales en el diseño de un sistema de bases de datos.
+  \item Ser capaz de aplicar una metodología estructurada para diseñar una base de datos.
+\end{itemize}
+\end{nota}
+
+\section{Sistemas de información y ciclo de vida de una base de datos}
+
+Una base de datos no opera de forma aislada, sino integrada dentro de una infraestructura organizativa más amplia denominada sistema de información.
+
+\begin{definicion}[Sistema de Información]
+Un \textbf{Sistema de Información} es el conjunto de recursos que permiten la recopilación, organización, manipulación y diseminación de la información dentro de una organización. Incluye los siguientes elementos:
+\begin{enumerate}
+  \item Las \textbf{bases de datos} que almacenan la información.
+  \item El \textbf{software de bases de datos} (el SGBD).
+  \item El \textbf{software de aplicación} que accede a la información y la procesa.
+  \item El \textbf{hardware} necesario para ejecutar el sistema y almacenar los datos.
+  \item El \textbf{personal} que utiliza, administra y desarrolla el sistema.
+\end{enumerate}
+\end{definicion}
+
+El desarrollo de un sistema de bases de datos sigue un \textbf{ciclo de vida} estructurado en etapas sucesivas e interrelacionadas~\cite{Connolly05}. En la Figura~\ref{fig:t3_ciclo_vida} se recogen las fases del ciclo de vida incluidas en el material del tema, distinguiendo las actividades de diseño de la base de datos (conceptual, lógico y físico) y las etapas opcionales de selección del SGBD y construcción de prototipos.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}[node distance=0.65cm and 0.9cm]
+    % Fase inicial
+    \node[arq caja, minimum width=5.2cm] (plan) {Planificación de la base de datos};
+    \node[arq caja, minimum width=5.2cm, below=0.55cm of plan] (def) {Definición del sistema};
+    \node[arq caja, minimum width=5.2cm, below=0.55cm of def] (req) {Recopilación y análisis de requisitos};
+
+    % Contenedor de diseño de la BD (dibujado antes que sus subnodos)
+    \node[arq contenedor, minimum width=6.4cm, minimum height=4.6cm, below=0.8cm of req] (dis_cont) {};
+    \node[arq subcaja, anchor=north] at ([yshift=-0.18cm]dis_cont.north) (dis_lbl) {\textbf{Diseño de la base de datos}};
+    \node[arq caja, minimum width=5.2cm, below=0.22cm of dis_lbl] (dconc) {Diseño conceptual de la base de datos};
+    \node[arq caja, minimum width=5.2cm, below=0.45cm of dconc] (dlog) {Diseño lógico de la base de datos};
+    \node[arq caja, minimum width=5.2cm, below=0.45cm of dlog] (dfis) {Diseño físico de la base de datos};
+
+    % Ramas paralelas / opcionales
+    \node[arq subcaja, right=1.1cm of dconc] (sgbd) {Selección del SGBD\\(opcional)};
+    \node[arq caja, left=1.1cm of dlog] (app) {Diseño de aplicación};
+    \node[arq subcaja, below=0.55cm of app] (proto) {Prototipo\\(opcional)};
+
+    % Fases finales
+    \node[arq caja, minimum width=5.2cm, below=0.75cm of dis_cont] (impl) {Implementación};
+    \node[arq caja, minimum width=5.2cm, below=0.55cm of impl] (conv) {Conversión y carga de los datos};
+    \node[arq caja, minimum width=5.2cm, below=0.55cm of conv] (prueb) {Pruebas};
+    \node[arq caja, minimum width=5.2cm, below=0.55cm of prueb] (mant) {Mantenimiento operativo};
+
+    % Flechas principales
+    \draw[arq flecha] (plan) -- (def);
+    \draw[arq flecha] (def) -- (req);
+    \draw[arq flecha] (req) -- (dis_cont.north);
+    \draw[arq flecha] (dconc) -- (dlog);
+    \draw[arq flecha] (dlog) -- (dfis);
+    \draw[arq flecha] (dis_cont.south) -- (impl);
+    \draw[arq flecha] (impl) -- (conv);
+    \draw[arq flecha] (conv) -- (prueb);
+    \draw[arq flecha] (prueb) -- (mant);
+
+    % Conexiones auxiliares con ramas opcionales / paralelas
+    \draw[arq flecha, dashed] (dlog.east) -- ++(0.75cm,0) |- (sgbd.west);
+    \draw[arq flecha, dashed] (sgbd.south) |- (dfis.east);
+    \draw[arq flecha, dashed] (req.west) -| (app.north);
+    \draw[arq flecha, dashed] (app.south) -- (proto.north);
+    \draw[arq flecha, dashed] (app.east) -- (dlog.west);
+  \end{diagramatikz}
+  \caption{Etapas del ciclo de vida de los sistemas de bases de datos (según las fases del tema y~\cite{Connolly05}).}
+  \label{fig:t3_ciclo_vida}
+\end{figure}
+
+\begin{nota}[Sobre las transiciones entre etapas]
+En la diapositiva original del tema aparecen listadas todas las etapas mostradas en la Figura~\ref{fig:t3_ciclo_vida}; las conexiones discontinuas indican relaciones de dependencia y opcionalidad descritas en~\cite{Connolly05}, pudiendo consultarse el flujo completo con realimentación en la figura de referencia del capítulo~9 de dicha obra.
+\end{nota}
+
+Las tres primeras etapas del ciclo de vida sientan las bases antes de abordar el modelado de datos:
+\begin{itemize}
+  \item \textbf{Planificación de la base de datos:} define el objetivo general de la base de datos y establece los estándares y reglas de trabajo para la recopilación de datos, la documentación del proyecto y la nomenclatura de los elementos de la base de datos.
+  \item \textbf{Definición del sistema:} delimita el ámbito y las fronteras del sistema, identificando las distintas vistas de usuario a las que la base de datos debe dar soporte.
+  \item \textbf{Recopilación y análisis de requisitos:} recoge la descripción detallada de los datos utilizados o generados por cada área de la organización, los detalles acerca de cómo se utilizan o generan dichos datos, así como otros requisitos aplicables al sistema (véase el capítulo~10 de~\cite{Connolly05}).
+\end{itemize}
+
+\section{Fases y estrategias de modelado de una base de datos}
+
+\begin{definicion}[Diseño de la base de datos]
+El \textbf{diseño de la base de datos} es el proceso de creación de una especificación estructural que satisfaga de forma precisa y eficiente las necesidades de información y procesamiento del sistema de bases de datos.
+\end{definicion}
+
+Desde el punto de vista metodológico, existen dos grandes estrategias de aproximación al diseño:
+
+\begin{enumerate}
+  \item \textbf{Estrategia de abajo hacia arriba (\emph{bottom-up}):} parte de la recopilación de todos los atributos elementales del dominio, los cuales se agrupan posteriormente en relaciones bien formadas mediante técnicas de \textbf{normalización}.
+  \item \textbf{Estrategia de arriba hacia abajo (\emph{top-down}):} parte de una visión semántica global mediante un modelo conceptual de alto nivel (típicamente Entidad-Relación, E/R), que se transforma de manera sistemática en un esquema relacional ($\text{E/R} \rightarrow \text{Relacional}$).
+\end{enumerate}
+
+En la metodología de referencia adoptada en la asignatura, el diseño se articula en tres fases progresivas —conceptual, lógica y física— complementadas por el diseño de las transacciones~\cite{Connolly05}:
+
+\begin{itemize}
+  \item \textbf{Diseño conceptual:} consiste en construir un modelo de información de alto nivel del minimundo, independiente de cualquier consideración de software o hardware. El resultado es un esquema conceptual claro y comprensible.
+  \item \textbf{Diseño lógico:} traduce el esquema conceptual de alto nivel a un modelo lógico de datos específico (por ejemplo, el modelo relacional), pero todavía \textbf{independiente del SGBD concreto} y de los detalles físicos de almacenamiento. Esta fase incluye:
+  \begin{itemize}
+    \item La transformación sistemática desde el esquema conceptual de alto nivel.
+    \item La aplicación de la normalización para comprobar la corrección del diseño y evitar anomalías.
+    \item La verificación del soporte a las transacciones requeridas.
+  \end{itemize}
+  \item \textbf{Diseño físico:} adapta el esquema lógico al \textbf{SGBD concreto} que se vaya a utilizar en producción. En esta etapa se definen:
+  \begin{itemize}
+    \item Las relaciones base y sus tipos de datos específicos.
+    \item La organización física de los archivos en disco.
+    \item La creación de índices para acelerar las consultas frecuentes.
+    \item Las medidas de seguridad, restricciones de integridad asociadas y políticas de privacidad.
+  \end{itemize}
+\end{itemize}
+
+De forma paralela al modelado de datos se realiza el \textbf{diseño de las transacciones}, cuyo propósito es definir y documentar las características de alto nivel de las transacciones que afectan a la base de datos:
+\begin{enumerate}
+  \item Los datos que utilizarán las transacciones.
+  \item Las características funcionales de cada transacción (consulta o actualización).
+  \item El resultado esperado de la transacción.
+  \item Su importancia operativa para los usuarios.
+  \item El nivel o frecuencia de uso prevista de las transacciones.
+\end{enumerate}
+
+Las fases de modelado conectan directamente con la \textbf{arquitectura ANSI-SPARC de tres niveles} (Figura~\ref{fig:t3_ansi_sparc}): el diseño conceptual produce el esquema conceptual independiente del sistema; el diseño lógico y las vistas de usuario configuran los esquemas externos y su correspondencia con el esquema conceptual; y el diseño físico materializa el esquema interno sobre la organización física de los datos~\cite{Connolly05}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}[node distance=1.1cm and 1.1cm]
+    \node[arq caja] (v1) {Vista 1};
+    \node[arq caja, right=1.0cm of v1] (v2) {Vista 2};
+    \node[right=0.45cm of v2] (dots) {$\cdots$};
+    \node[arq caja, right=0.45cm of dots] (vn) {Vista $n$};
+
+    \node[arq subcaja, above=0.25cm of v1] (u1) {Usuario 1};
+    \node[arq subcaja, above=0.25cm of v2] (u2) {Usuario 2};
+    \node[arq subcaja, above=0.25cm of vn] (un) {Usuario $n$};
+
+    \node[arq caja, below=1.2cm of v2] (conc) {Esquema conceptual};
+    \node[arq caja, below=1.1cm of conc] (int)  {Esquema interno};
+    \node[arq caja, below=1.1cm of int]  (bd)   {Base de datos};
+
+    \node[arq subcaja, left=1.4cm of v1, align=right] (lbl_ext) {Nivel externo};
+    \node[arq subcaja, align=right] at (lbl_ext |- conc) (lbl_conc) {Nivel conceptual};
+    \node[arq subcaja, align=right] at (lbl_ext |- int)  (lbl_int)  {Nivel interno};
+    \node[arq subcaja, align=right] at (lbl_ext |- bd)   (lbl_fis)  {Organización física\\de los datos};
+
+    \draw[arq flecha, -] (v1.south) -- (conc.north west);
+    \draw[arq flecha, -] (v2.south) -- (conc.north);
+    \draw[arq flecha, -] (vn.south) -- (conc.north east);
+    \draw[arq flecha, -] (conc.south) -- (int.north);
+    \draw[arq flecha, -] (int.south) -- (bd.north);
+  \end{diagramatikz}
+  \caption{Arquitectura ANSI-SPARC de tres niveles como marco del modelado conceptual, lógico y físico~\cite{Connolly05}.}
+  \label{fig:t3_ansi_sparc}
+\end{figure}
+
+\section{Criterios para la selección de un SGBD}
+
+Cuando el ciclo de vida contempla la elección del producto de SGBD sobre el que se implantará el diseño físico, conviene evaluar de forma sistemática un conjunto amplio de criterios técnicos y organizativos. Las Tablas~\ref{tab:t3_criterios_1} y~\ref{tab:t3_criterios_2} sintetizan los criterios recogidos en~\cite[apdo.~9.7]{Connolly05}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Criterios técnicos de selección de un SGBD (I): definición, acceso, nivel físico y transacciones~\cite[apdo.~9.7]{Connolly05}.}
+  \label{tab:t3_criterios_1}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.26\textwidth} X @{}}
+    \toprule
+    Categoría & Criterios evaluados \\
+    \midrule
+    Definición de los datos & Especificación de clave principal y clave externa; tipos de datos y su ampliabilidad; especificación de dominios; controles de integridad; mecanismos de vistas; diccionario de datos; independencia de los datos; modelo de datos subyacente; facilidad de evolución del esquema. \\
+    \addlinespace
+    Accesibilidad & Lenguaje de consulta compatible con estándares (SQL2, SQL:2003, ODMG); interfaz con lenguajes de programación; soporte multiusuario; seguridad mediante mecanismos de autorización. \\
+    \addlinespace
+    Definición física & Estructuras de archivos disponibles y su mantenimiento; facilidad de reorganización; indexación; campos y registros de longitud variable; compresión de datos; rutinas de cifrado; requisitos de memoria y de almacenamiento. \\
+    \addlinespace
+    Gestión de transacciones & Rutinas de copia de seguridad y recuperación; puntos de comprobación (\emph{checkpoints}); registro de actividades (\emph{log}); granularidad de la concurrencia; estrategia de resolución de interbloqueos; modelos de transacciones avanzados; procesamiento paralelo de consultas. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Criterios técnicos de selección de un SGBD (II): utilidades, desarrollo y otras características~\cite[apdo.~9.7]{Connolly05}.}
+  \label{tab:t3_criterios_2}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.26\textwidth} X @{}}
+    \toprule
+    Categoría & Criterios evaluados \\
+    \midrule
+    Utilidades & Medida del rendimiento y optimización; facilidades de carga y descarga masiva; monitorización de la utilización por parte de los usuarios; soporte para la administración de la base de datos. \\
+    \addlinespace
+    Desarrollo & Integración con herramientas CASE y herramientas 4GL/5GL; capacidades de gestión de ventanas; soporte para procedimientos almacenados, disparadores y reglas; herramientas de desarrollo web. \\
+    \addlinespace
+    Otras características & Capacidad de actualización; estabilidad empresarial del fabricante; soporte de formación y soporte al usuario; documentación y ayuda en línea; sistema operativo requerido; coste; estándares utilizados; gestión de versiones; optimización de consultas ampliable; escalabilidad; soporte para herramientas analíticas; interoperabilidad con otros SGBD y sistemas; integración web; utilidades de replicación; capacidades distribuidas; soporte para XML; número máximo de usuarios concurrentes. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Casos de estudio: DreamHome y Universidad}
+
+Para ejercitar las etapas iniciales de la metodología (planificación, definición del sistema y análisis de requisitos), la asignatura emplea dos casos de estudio principales: la agencia inmobiliaria \emph{DreamHome} y el sistema de gestión académica de una \emph{Universidad}.
+
+\begin{ejemplo}[Caso de estudio DreamHome: enunciado y primeras fases]
+\textbf{Enunciado:} Una agencia inmobiliaria desea disponer de una base de datos para almacenar información sobre cada inmueble que desee vender o alquilar, cada potencial comprador o inquilino y cada miembro de su personal.
+\begin{itemize}
+  \item El departamento de \textbf{Ventas} es responsable de la venta y alquiler. Cada potencial cliente rellena un formulario con sus datos y existe también un formulario para los inmuebles con los datos de sus propietarios.
+  \item El departamento de \textbf{Contratos} gestiona los contratos de alquiler mediante formularios que recogen los datos del inmueble y del inquilino, junto con los relativos al pago y al período del contrato.
+  \item El departamento de \textbf{Nóminas} almacena la información relativa a cada miembro del personal y su salario.
+\end{itemize}
+
+\textbf{Aplicación de las primeras fases metodológicas:}
+\begin{enumerate}
+  \item \textbf{Planificación:} fijar como objetivo guardar todos los datos necesarios para la operativa de la agencia de forma coherente y compartida.
+  \item \textbf{Definición del sistema:} documentar el diseño mediante una herramienta o software de modelado y establecer el ámbito del sistema, que comprende las tres vistas de usuario descritas en el enunciado (Ventas, Contratos y Nóminas).
+  \item \textbf{Recopilación y análisis de requisitos} (véanse los Apéndices~A1 y~A2 de~\cite{Connolly05}):
+  \begin{itemize}
+    \item \emph{Descripción de los datos:}
+    \begin{itemize}
+      \item \textbf{Clientes:} se almacena su DNI, nombre, dirección, tipo de inmueble que busca, precio máximo que está dispuesto a pagar y teléfono de contacto. También se registra qué empleado realizó el registro, en qué fecha y detalles de la sucursal correspondiente, asignando en ese momento un número único de cliente.
+      \item \textbf{Inmuebles:} se almacena su dirección (calle, ciudad, código postal), tipo, número de habitaciones, importe del alquiler mensual y detalles concernientes al propietario.
+      \item \textbf{Propietarios, contratos y empleados:} se detallan igualmente los datos identificativos y descriptivos de cada propietario, la información de cada contrato de alquiler formalizado y los datos personales y laborales de cada empleado (DNI, etc.).
+    \end{itemize}
+    \item \emph{Transacciones sobre los datos:} especificación de las operaciones de consulta, alta, baja y modificación que acceden a los datos anteriores.
+    \item \emph{Seguridad de los datos:} definición de políticas de acceso, estableciendo por ejemplo que los datos de la nómina de un empleado solo puedan ser consultados por el personal del departamento de Nóminas y permanezcan activos mientras el empleado continúe en la empresa.
+  \end{itemize}
+\end{enumerate}
+\end{ejemplo}
+
+\begin{ejemplo}[Caso de estudio Universidad: análisis de requisitos de información]
+Se pretende diseñar una base de datos para almacenar la información necesaria en una universidad acerca de los \textbf{alumnos}, las \textbf{asignaturas} que cursan, los \textbf{profesores} que las imparten y el \textbf{plan de estudios} en el que están matriculados los alumnos y dentro del cual se imparten las asignaturas. El sistema debe permitir obtener la siguiente información:
+\begin{itemize}
+  \item \textbf{Sobre los alumnos:} nombre, dirección y edad, así como las asignaturas que cursan, el plan de estudios que siguen y los profesores que les imparten clase en cada asignatura.
+  \item \textbf{Sobre las asignaturas:} código, nombre y número de créditos, junto con los profesores que las imparten, el plan de estudios al que pertenecen y los alumnos que las cursan.
+  \item \textbf{Sobre los planes de estudios:} código, nombre y año de cada plan de estudios, además de las asignaturas integradas en él.
+  \item \textbf{Sobre los profesores:} nombre y puesto de cada profesor, asignaturas que imparte y alumnos a los que da clase.
+\end{itemize}
+\end{ejemplo}

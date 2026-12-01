@@ -1,0 +1,397 @@
+\chapter{Diseño relacional y normalización}
+\label{cap:diseno-relacional}
+
+El objetivo del diseño lógico relacional es obtener un conjunto de esquemas de relación que represente fielmente la información y las restricciones semánticas del dominio, evitando redundancias innecesarias y anomalías al manipular los datos \cite{Connolly05, Elmasri02}. Aunque el paso desde un diagrama E/R suele producir un buen punto de partida, con frecuencia se requieren técnicas formales para evaluar la calidad de un esquema y mejorarlo mediante descomposiciones controladas: este proceso se conoce como \textbf{normalización}.
+
+% ==============================================================================
+\section{Utilidad del diseño relacional y anomalías de actualización}
+\label{sec:dr-anomalias}
+% ==============================================================================
+
+Cuando en una tabla universal se combinan atributos de conceptos independientes ---por ejemplo, unificar \esqrel{EMPLEADOS}{\pk{nss}, \attr{nombree}, \fk{depno}} y \esqrel{DEPARTAMENTOS}{\pk{depno}, \attr{nombred}, \attr{nssgte}} en \esqrel{EMP\_DEP}{\pk{nss}, \attr{nombree}, \attr{depno}, \attr{nombred}, \attr{nssgte}}--- surge \textbf{redundancia}: el nombre del departamento (\texttt{Nóminas}) y el NSS de su responsable se duplican en cada fila de empleado (tabla~\ref{tab:dr-anomalias}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparación entre un diseño descompuesto (A) y un diseño redundante \rel{EMP\_DEP} (B).}
+  \label{tab:dr-anomalias}
+  {\small
+  \begin{tabularx}{\textwidth}{@{}cXc@{\hspace{1em}}cXcXc@{}}
+    \toprule
+    \multicolumn{3}{c}{(A) \rel{EMPLEADOS} (\rel{DEPARTAMENTOS} aparte)} &
+    \multicolumn{5}{c}{(B) \rel{EMP\_DEP} (diseño redundante)} \\
+    \cmidrule(r){1-3} \cmidrule(l){4-8}
+    \attr{nss} & \attr{nombree} & \attr{depno} & \attr{nss} & \attr{nombree} & \attr{depno} & \attr{nombred} & \attr{nssgte} \\
+    \midrule
+    111 & Ernesto & 1 & 111 & Ernesto & 1 & Nóminas & 111 \\
+    222 & Mario   & 1 & 222 & Mario   & 1 & Nóminas & 111 \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+Esta redundancia origina tres tipos de \textbf{anomalías de actualización} sobre \rel{EMP\_DEP} \cite{Connolly05, Elmasri02}:
+
+\begin{itemize}
+  \item \textbf{Anomalías de inserción:}
+  \begin{enumerate}
+    \item Al insertar un nuevo empleado (\texttt{Juan}, NSS \texttt{123456789}, departamento~1), es necesario repetir coherentemente los atributos \attr{nombred} y \attr{nssgte} del departamento~1; cualquier error tipográfico introduce inconsistencia.
+    \item No es posible registrar un departamento nuevo sin empleados (por ejemplo, el departamento~2, \texttt{Informática}), ya que \attr{nss} es clave primaria de \rel{EMP\_DEP} y no admite valores nulos.
+  \end{enumerate}
+  \item \textbf{Anomalías de modificación:}
+  \begin{enumerate}
+    \item Al reasignar a \texttt{Juan} al departamento~2, hay que actualizar simultáneamente \attr{depno}, \attr{nombred} y \attr{nssgte}.
+    \item Al cambiar el gerente del departamento~1 por el empleado \texttt{333222111}, deben localizarse y modificarse \emph{todas} las tuplas de empleados de ese departamento; si una queda sin actualizar, la base de datos entra en contradicción.
+  \end{enumerate}
+  \item \textbf{Anomalías de eliminación:}
+  \begin{enumerate}
+    \item Si se elimina a todos los empleados del departamento~1, desaparece también toda la información sobre el propio departamento~1 (su nombre y su gerente).
+    \item De forma simétrica, en una tabla mal diseñada, borrar un departamento obliga a perder o dejar inconsistentes los registros de sus empleados.
+  \end{enumerate}
+\end{itemize}
+
+\begin{aviso}[Valores numéricos ilustrativos en el ejemplo de anomalías]
+En las láminas originales del tema (págs.~6 y~10), las celdas numéricas de \attr{nss}, \attr{depno} y \attr{nssgte} en las tablas de \rel{EMPLEADOS}, \rel{DEPARTAMENTOS} y \rel{EMP\_DEP} no figuraban en el texto extraído. En la tabla~\ref{tab:dr-anomalias} se han asignado identificadores coherentes con el resto del tema para ilustrar las anomalías con claridad.
+\end{aviso}
+
+% ==============================================================================
+\section{Dependencias funcionales e inferencia}
+\label{sec:dr-df}
+% ==============================================================================
+
+Para formalizar qué atributos deben convivir en una misma relación se utiliza el concepto semántico de \textbf{dependencia funcional} (DF), que captura restricciones inherentes al significado de los datos en todas las instancias posibles \cite{Connolly05, Silberschatz06}.
+
+\subsection{Definición y tipos de dependencias funcionales}
+
+\begin{definicion}[Dependencia funcional]
+Sea un esquema de relación $R(U, F)$ con conjunto de atributos $U$ y sean $X \subseteq U$ e $Y \subseteq U$. Se dice que \textbf{$Y$ depende funcionalmente de $X$} (o que \textbf{$X$ determina funcionalmente a $Y$}), denotado \df{X}{Y}, si en cualquier instancia válida de $R$, dos tuplas con el mismo valor en $X$ tienen necesariamente el mismo valor en $Y$:
+\[
+  \forall t_1, t_2 \in r(R), \quad t_1[X] = t_2[X] \implies t_1[Y] = t_2[Y].
+\]
+Cuando existe al menos una instancia válida donde $t_1[X] = t_2[X]$ pero $t_1[Y] \neq t_2[Y]$, se escribe \ndf{X}{Y}.
+\end{definicion}
+
+A $X$ se le denomina \emph{determinante} (o implicante) y a $Y$ \emph{determinado} (o implicado). En el ejemplo \esqrel{EMP\_DEP}{\attr{nss}, \attr{nombree}, \attr{depno}, \attr{nombred}, \attr{nssgte}}, puesto que cada empleado posee un único NSS, un único nombre y trabaja en un único departamento, y cada departamento tiene un número único, un único nombre y un único responsable, se cumplen las dependencias:
+\[
+  F = \bigl\{ \df{\attr{nss}}{\attr{nombree}, \attr{depno}}, \quad \df{\attr{depno}}{\attr{nombred}, \attr{nssgte}} \bigr\}.
+\]
+Por el contrario, como dos empleados distintos pueden llamarse igual (\texttt{Ernesto}), se cumple \ndf{\attr{nombree}}{\attr{nss}}.
+
+En función de su estructura respecto a las claves candidatas de $R$, se distinguen los siguientes tipos de dependencias:
+\begin{itemize}
+  \item \textbf{Dependencia trivial:} \df{X}{Y} es trivial si $Y \subseteq X$ (siempre se cumple en cualquier relación).
+  \item \textbf{Dependencia funcional completa (\dfp[completa]{X}{Y}):} \df{X}{Y} es completa si $Y$ depende de $X$, pero no depende de ningún subconjunto propio $X' \subset X$.
+  \item \textbf{Dependencia funcional parcial (\dfp[parcial]{X}{Y}):} una DF no trivial \df{X}{Y} es parcial cuando $Y$ contiene atributos no básicos (no pertenecientes a ninguna clave candidata) y $X$ es un subconjunto propio de alguna clave candidata. Por ejemplo, en \rel{EMPLEADO-PROYECTO} con clave $\{\attr{nss}, \attr{proyno}\}$, son parciales \dfp[parcial]{\attr{nss}}{\attr{nombree}} y \dfp[parcial]{\attr{proyno}}{\attr{nombrep}, \attr{lugarp}}.
+  \item \textbf{Dependencia funcional transitiva (\dfp[transitiva]{X}{Y}):} una DF no trivial \df{X}{Y} es transitiva si $Y$ es no básico y $X$ no contiene ninguna clave candidata (suele tener algún atributo no básico, como ocurre en \rel{EMP\_DEP} con \dfp[transitiva]{\attr{depno}}{\attr{nombred}, \attr{nssgte}}, puesto que la clave es $\{\attr{nss}\}$ y $\df{\attr{nss}}{\attr{depno}}$).
+\end{itemize}
+
+\subsection{Cierre de dependencias funcionales y axiomas de Armstrong}
+
+\begin{definicion}[Cierre de un conjunto de dependencias ($F^+$)]
+Dado un conjunto de dependencias funcionales $F$ sobre $R$, el \textbf{cierre de $F$}, denotado $F^+$, es el conjunto de todas las dependencias funcionales implicadas lógicamente por $F$ (es decir, satisfechas por toda instancia de $R$ que cumpla $F$).
+\end{definicion}
+
+En \rel{EMP\_DEP}, de $F = \{\df{\attr{nss}}{\attr{nombree},\attr{depno}},\, \df{\attr{depno}}{\attr{nombred},\attr{nssgte}}\}$ se infieren nuevas dependencias en $F^+$ como \df{\attr{nss}}{\attr{nombred}, \attr{nssgte}} o \df{\attr{nss}}{\attr{nss}}. El sistema formal completo y correcto para obtener $F^+$ viene dado por los tres \textbf{axiomas de Armstrong} (1--3) y sus tres reglas derivadas habituales (4--6) \cite{Connolly05, Silberschatz06}:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Axiomas de Armstrong y reglas de inferencia derivadas.}
+  \label{tab:dr-armstrong}
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    \textbf{Regla} & \textbf{Formulación} & \textbf{Ejemplo en \rel{EMP\_DEP}} \\
+    \midrule
+    1. Reflexividad & $Y \subseteq X \implies \df{X}{Y}$ & \df{\attr{nss}, \attr{nombree}}{\attr{nss}} \\
+    2. Aumento & $\df{X}{Y} \implies \df{XZ}{YZ}$ & De \df{\attr{nss}}{\attr{nombree}} se infiere \df{\attr{nss},\attr{depno}}{\attr{nombree},\attr{depno}} \\
+    3. Transitividad & $\df{X}{Y} \land \df{Y}{Z} \implies \df{X}{Z}$ & De \df{\attr{nss}}{\attr{depno}} y \df{\attr{depno}}{\attr{nssgte}} se infiere \df{\attr{nss}}{\attr{nssgte}} \\
+    \midrule
+    4. Descomposición & $\df{X}{YZ} \implies \df{X}{Y}$ y $\df{X}{Z}$ & De \df{\attr{depno}}{\attr{nombred},\attr{nssgte}} se infieren \df{\attr{depno}}{\attr{nombred}} y \df{\attr{depno}}{\attr{nssgte}} \\
+    5. Unión & $\df{X}{Y} \land \df{X}{Z} \implies \df{X}{YZ}$ & De \df{\attr{depno}}{\attr{nombred}} y \df{\attr{depno}}{\attr{nssgte}} se infiere \df{\attr{depno}}{\attr{nombred},\attr{nssgte}} \\
+    6. Pseudotransitividad & $\df{X}{Y} \land \df{WY}{Z} \implies \df{WX}{Z}$ & Combina aumento y transitividad en un paso \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{Cierre de atributos, claves y recubrimiento minimal}
+\label{sec:dr-cierres-claves}
+% ==============================================================================
+
+Calcular explícitamente $F^+$ resulta costoso en tiempo exponencial. En la práctica, la pertenencia $\df{X}{Y} \in F^+$ se decide en tiempo lineal mediante el \textbf{cierre de un conjunto de atributos}.
+
+\subsection{Cierre de atributos y cálculo algorítmico}
+
+\begin{definicion}[Cierre de un conjunto de atributos (\cierre{X})]
+Dado un conjunto de atributos $X \subseteq U$ y un conjunto de dependencias $F$, el \textbf{cierre de $X$ bajo $F$}, denotado \cierre{X} (o $X_F^+$), es el conjunto de todos los atributos de $U$ que pueden alcanzarse funcionalmente desde $X$ aplicando las dependencias de $F$:
+\[
+  \df{X}{Y} \in F^+ \iff Y \subseteq \cierre{X}.
+\]
+\end{definicion}
+
+El algoritmo iterativo para calcular \cierre{X} parte de la reflexividad y añade reiteradamente los consecuentes de las dependencias cuyo antecedente ya está incluido en el cierre acumulado:
+
+\begin{pauta}[Algoritmo para el cálculo de \cierre{X}]
+\begin{enumerate}
+  \item Inicializar $\text{resultado} := X$.
+  \item \textbf{Repetir} hasta que \text{resultado} no cambie en una iteración completa:
+  \begin{itemize}
+    \item Para cada dependencia $\df{A}{B} \in F$: si $A \subseteq \text{resultado}$, entonces $\text{resultado} := \text{resultado} \cup B$.
+  \end{itemize}
+  \item Devolver $\cierre{X} := \text{resultado}$.
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Cálculo de cierres en \rel{EMP\_DEP}]
+Con $F = \{\df{\attr{nss}}{\attr{nombree},\attr{depno}},\, \df{\attr{depno}}{\attr{nombred},\attr{nssgte}}\}$:
+\begin{itemize}
+  \item Para $\cierre{\{\attr{nss}\}}$: inicialmente $\{\attr{nss}\}$; por $\df{\attr{nss}}{\attr{nombree},\attr{depno}}$ pasa a $\{\attr{nss},\attr{nombree},\attr{depno}\}$; por $\df{\attr{depno}}{\attr{nombred},\attr{nssgte}}$ alcanza $\{\attr{nss},\attr{nombree},\attr{depno},\attr{nombred},\attr{nssgte}\} = U$. Por tanto, \df{\attr{nss}}{\attr{nss},\attr{nombree},\attr{depno},\attr{nombred},\attr{nssgte}}.
+  \item $\cierre{\{\attr{depno}\}} = \{\attr{depno},\attr{nombred},\attr{nssgte}\}$ y $\cierre{\{\attr{nombree}\}} = \{\attr{nombree}\}$.
+\end{itemize}
+\end{ejemplo}
+
+\subsection{Superclaves, claves candidatas y tipos de atributos}
+
+Gracias al cierre de atributos, la noción de clave se caracteriza con total precisión formal:
+\begin{itemize}
+  \item Un conjunto $K \subseteq U$ es \textbf{superclave} de $R(U, F)$ si $\cierre{K} = U$.
+  \item $K$ es \textbf{clave candidata} si es una superclave \emph{mínima}: $\cierre{K} = U$ y para todo subconjunto propio $K' \subset K$ se cumple $\cierre{K'} \neq U$.
+  \item Un atributo es \textbf{básico} (o primo) si forma parte de al menos una clave candidata, y \textbf{no básico} en caso contrario.
+\end{itemize}
+
+\begin{ejemplo}[Obtención de claves candidatas y atributos básicos]
+\begin{enumerate}
+  \item \textbf{\rel{EMP\_DEP}:} como $\cierre{\{\attr{nss}\}} = U$, la única clave candidata es $\{\attr{nss}\}$.
+  \item \textbf{\esqrel{EMPLEADO-PROYECTO}{\attr{nss}, \attr{nombree}, \attr{proyno}, \attr{nombrep}, \attr{lugarp}, \attr{horas}}:} con $F = \{\df{\attr{nss}}{\attr{nombree}},\, \df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}},\, \df{\attr{nss},\attr{proyno}}{\attr{horas}}\}$, ni \attr{nss} ni \attr{proyno} aparecen en el lado derecho de ninguna DF, por lo que ambos deben figurar en toda clave. Como $\cierre{\{\attr{nss},\attr{proyno}\}} = U$, la única clave candidata es $\{\attr{nss}, \attr{proyno}\}$. Atributos básicos: \attr{nss}, \attr{proyno}; no básicos: \attr{nombree}, \attr{nombrep}, \attr{lugarp}, \attr{horas}.
+  \item \textbf{\esqrel{PELICULAS}{\attr{título}, \attr{año}, \attr{director}, \attr{realizador}, \attr{duración}, \attr{tipo}, \attr{estudio}, \attr{intérprete}}:} con $F = \{\df{\attr{título},\attr{año}}{\attr{director},\attr{realizador},\attr{duración},\attr{tipo},\attr{estudio}}\}$, el atributo \attr{intérprete} no está determinado por nadie, así que debe pertenecer a toda clave junto con \attr{título} y \attr{año}. La clave candidata es $\{\attr{título}, \attr{año}, \attr{intérprete}\}$.
+  \item \textbf{\esqrel{PASE}{\attr{fecha}, \attr{sesión}, \attr{cine}, \attr{nro\_pase}, \attr{tit\_película}, \attr{director}, \attr{año}, \attr{país}, \attr{duración}}:} con
+  \[
+    F = \left\{
+      \begin{aligned}
+        &\df{\attr{fecha},\attr{sesión},\attr{cine}}{\attr{tit\_película},\attr{director},\attr{año},\attr{nro\_pase}}, \\
+        &\df{\attr{tit\_película},\attr{director},\attr{año}}{\attr{país},\attr{duración}}, \\
+        &\df{\attr{tit\_película},\attr{director},\attr{año},\attr{nro\_pase}}{\attr{fecha},\attr{sesión},\attr{cine}}
+      \end{aligned}
+    \right\},
+  \]
+  se comprueba que tanto $\{\attr{fecha},\attr{sesión},\attr{cine}\}$ como $\{\attr{tit\_película},\attr{director},\attr{año},\attr{nro\_pase}\}$ tienen cierre igual a $U$ y ninguno de sus subconjuntos propios lo alcanza; existen, pues, dos claves candidatas.
+\end{enumerate}
+\end{ejemplo}
+
+\subsection{Equivalencia de conjuntos de DF y equivalente minimal}
+
+Dos conjuntos de dependencias $F$ y $G$ sobre el mismo esquema son \textbf{equivalentes} si poseen el mismo cierre ($F^+ = G^+$), lo cual equivale a comprobar mediante cierres de atributos que $F \subseteq G^+$ y $G \subseteq F^+$. Por ejemplo, en \rel{PELICULAS}, $F = \{\df{\attr{título},\attr{año}}{\attr{director},\attr{realizador},\attr{duración},\attr{tipo},\attr{estudio}}\}$ y $G = \{\df{\attr{título},\attr{año}}{\attr{director},\attr{realizador}},\, \df{\attr{director},\attr{realizador}}{\attr{duración},\attr{tipo},\attr{estudio}}\}$ \emph{no} son equivalentes: $F \subseteq G^+$, pero $G \not\subseteq F^+$ (pues $\{\attr{director},\attr{realizador}\}_F^+ = \{\attr{director},\attr{realizador}\}$).
+
+\begin{definicion}[Equivalente minimal (recubrimiento minimal)]
+Un conjunto de dependencias funcionales $F$ es \textbf{minimal} (o está en forma de recubrimiento canónico) si cumple tres propiedades:
+\begin{enumerate}
+  \item Toda dependencia de $F$ está en \textbf{forma canónica} (un único atributo en la parte derecha: $\df{X}{A}$).
+  \item No existen \textbf{atributos extraños} en ninguna parte izquierda: para toda $\df{X}{A} \in F$, no existe $Y \subset X$ tal que $(F - \{\df{X}{A}\}) \cup \{\df{Y}{A}\}$ sea equivalente a $F$.
+  \item No existen \textbf{dependencias redundantes}: para ninguna $\df{X}{A} \in F$ el conjunto $G = F - \{\df{X}{A}\}$ es equivalente a $F$ (es decir, $A \notin X_G^+$).
+\end{enumerate}
+\end{definicion}
+
+\begin{pauta}[Algoritmo de cálculo del equivalente minimal en 3 pasos]
+Dado un conjunto $F$:
+\begin{enumerate}
+  \item \textbf{Pasar a forma canónica:} descomponer cada $\df{X}{A_1 \dots A_k}$ en $\df{X}{A_1}, \dots, \df{X}{A_k}$.
+  \item \textbf{Eliminar atributos extraños:} para cada $\df{X}{A}$ con $|X| > 1$ y cada atributo $B \in X$, comprobar si $A \in (X - \{B\})_F^+$; en caso afirmativo, $B$ es extraño y se sustituye $X$ por $X - \{B\}$.
+  \item \textbf{Eliminar dependencias redundantes:} para cada $\df{X}{A}$ del conjunto actual, formar $G = F - \{\df{X}{A}\}$; si $A \in X_G^+$, eliminar $\df{X}{A}$ definitivamente de $F$.
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Cálculo de equivalentes minimales]
+\begin{enumerate}
+  \item \textbf{\rel{PELICULAS}:} con $F = \{\df{\attr{título},\attr{año}}{\attr{duración}},\, \df{\attr{título},\attr{año}}{\attr{tipo}},\, \df{\attr{título},\attr{año}}{\attr{estudio}}\}$, ya está en forma canónica. Como ninguno de los consecuentes pertenece a $\{\attr{título}\}_F^+$ ni a $\{\attr{año}\}_F^+$, no hay atributos extraños; y al quitar cualquiera de las tres DF deja de inferirse su consecuente. Luego $F$ ya es minimal.
+  \item \textbf{Esquema $R(\{A,B,C\}, \{AB \to C,\, C \to B,\, A \to B\})$:}
+  \begin{itemize}
+    \item Paso 1: todas están en forma canónica.
+    \item Paso 2: en $\df{AB}{C}$, comprobamos si $B$ es extraño: $\{A\}_F^+ = \{A, B, C\}$ (usando $\df{A}{B}$ y luego $\df{AB}{C}$), por lo que $C \in \{A\}_F^+$ y se reemplaza $\df{AB}{C}$ por $\df{A}{C}$.
+    \item Paso 3: en $\{ \df{A}{C},\, \df{C}{B},\, \df{A}{B} \}$, al eliminar $\df{A}{B}$ queda $G = \{\df{A}{C},\, \df{C}{B}\}$, donde $B \in \{A\}_G^+ = \{A,C,B\}$. Así, $\df{A}{B}$ es redundante y el equivalente minimal resulta $\{\df{A}{C},\, \df{C}{B}\}$.
+  \end{itemize}
+  \item \textbf{\rel{EXCURSION}:} sobre el conjunto de atributos
+  \[
+    \begin{aligned}
+      U = \{ &\attr{nombre\_excursion}, \attr{fecha}, \attr{nro\_excursionistas}, \\
+             &\attr{nro\_grupos}, \attr{capacidad\_autocar}, \attr{nro\_autocares} \}
+    \end{aligned}
+  \]
+  con dependencias:
+  \[
+    F = \left\{
+      \begin{aligned}
+        &\df{\attr{nombre\_excursion}}{\attr{nro\_excursionistas}, \attr{nro\_grupos}, \attr{nro\_autocares}}, \\
+        &\df{\attr{capacidad\_autocar}, \attr{nro\_excursionistas}, \attr{nro\_grupos}}{\attr{nro\_autocares}}, \\
+        &\df{\attr{capacidad\_autocar}, \attr{nro\_excursionistas}}{\attr{nro\_grupos}}
+      \end{aligned}
+    \right\},
+  \]
+  tras descomponer en forma canónica, en la dependencia
+  $\df{\attr{capacidad\_autocar},\allowbreak\attr{nro\_excursionistas},\allowbreak\attr{nro\_grupos}}{\attr{nro\_autocares}}$,
+  el atributo $\attr{nro\_grupos}$ es extraño (ya que se deduce de $\attr{capacidad\_autocar},\attr{nro\_excursionistas}$ por la última DF), y en el paso~3 ninguna de las dependencias restantes resulta redundante.
+\end{enumerate}
+\end{ejemplo}
+
+% ==============================================================================
+\section{Propiedades de una descomposición relacional}
+\label{sec:dr-descomposicion}
+% ==============================================================================
+
+Normalizar consiste en descomponer un esquema $R(U, F)$ en un conjunto de esquemas más pequeños $\rho = \{R_1(U_1), \dots, R_n(U_n)\}$. Para que dicha descomposición sea correcta debe satisfacer propiedades formales concretas \cite{Connolly05, Silberschatz06, Elmasri02}:
+
+\begin{enumerate}
+  \item \textbf{Conservación de atributos:} ningún atributo del esquema original debe perderse, es decir,
+  \[
+    U = \bigcup_{i=1}^{n} U_i.
+  \]
+  \item \textbf{Propiedad de reunión sin pérdida (\emph{lossless join}, j.s.p.):} la reunión natural de las relaciones descompuestas debe reconstruir exactamente las mismas tuplas de la relación original sin generar tuplas espurias:
+  \[
+    r = \aproy_{U_1}(r) \ajoin \aproy_{U_2}(r) \ajoin \dots \ajoin \aproy_{U_n}(r).
+  \]
+  Para una descomposición binaria $\rho = \{R_1, R_2\}$, una condición suficiente (y necesaria bajo DF) es que el conjunto de atributos comunes sea superclave de al menos una de las dos relaciones:
+  \[
+    \df{R_1 \cap R_2}{R_1 - R_2} \in F^+ \qquad \text{o bien} \qquad \df{R_1 \cap R_2}{R_2 - R_1} \in F^+.
+  \]
+  \item \textbf{Conservación de dependencias funcionales:} las restricciones de $F$ deben poder comprobarse localmente en cada tabla resultante sin necesidad de efectuar reuniones costosas. Denotando por $F_i$ la proyección de $F^+$ sobre $U_i$ (dependencias de $F^+$ cuyos atributos pertenecen íntegramente a $U_i$), se exige:
+  \[
+    F \subseteq \left(\bigcup_{i=1}^{n} F_i\right)^+.
+  \]
+\end{enumerate}
+
+\begin{ejemplo}[Evaluación de descomposiciones]
+\begin{itemize}
+  \item En $R(\{A,B,C,D,E\}, \{A \to C,\, B \to C,\, C \to D,\, DE \to C,\, CE \to A\})$, la descomposición $R_1(A,D)$, $R_2(A,B)$, $R_3(B,E)$, $R_4(C,D,E)$, $R_5(A,E)$ \textbf{no conserva las dependencias funcionales} (por ejemplo, $A \to C$ y $B \to C$ no quedan representadas ni pueden inferirse desde las proyecciones $F_1,\dots,F_5$).
+  \item En $R(\{A,B,C,D\}, \{A \to B,\, C \to D\})$, la descomposición $R_1(A,B)$ y $R_2(C,D)$ \textbf{conserva las dependencias}, pero \textbf{no es j.s.p.} porque $R_1 \cap R_2 = \emptyset$ (la reunión degenera en producto cartesiano).
+  \item En \esqrel{PROYECTOS}{\attr{proyno}, \attr{nombreproy}, \attr{depno}, \attr{nombredep}} con $F = \{\df{\attr{proyno}}{\attr{nombreproy}},\, \df{\attr{depno}}{\attr{nombredep}}\}$:
+  \begin{itemize}
+    \item $\rho_1 = \{\rel{PROY}(\attr{proyno},\attr{nombreproy},\attr{depno}),\, \rel{DEP}(\attr{depno},\attr{nombredep})\}$ \textbf{sí es j.s.p.} (su intersección es \attr{depno}, que determina a \attr{nombredep}, es decir, $\df{R_1 \cap R_2}{R_2 - R_1}$).
+    \item $\rho_2 = \{\rel{PROY}(\attr{proyno},\attr{nombreproy}),\, \rel{DEP}(\attr{depno},\attr{nombredep})\}$ \textbf{no es j.s.p.} al carecer de atributo común.
+  \end{itemize}
+\end{itemize}
+\end{ejemplo}
+
+% ==============================================================================
+\section{Formas normales y algoritmos de normalización}
+\label{sec:dr-formas-normales}
+% ==============================================================================
+
+Las formas normales establecen una jerarquía progresiva de requisitos ($\fn{1FN} \supset \fn{2FN} \supset \fn{3FN} \supset \fn{FNBC}$) que garantizan la eliminación de distintos tipos de dependencias indeseadas \cite{Connolly05, Silberschatz06, Elmasri02}.
+
+\subsection{Primera, Segunda y Tercera Forma Normal (\fn{1FN}, \fn{2FN}, \fn{3FN})}
+
+\begin{definicion}[Primera Forma Normal (\fn{1FN})]
+Una relación está en \textbf{Primera Forma Normal (\fn{1FN})} si todos los dominios de sus atributos contienen únicamente valores \textbf{atómicos} (indivisibles); es decir, no existen atributos compuestos ni multivaluados o grupos repetitivos dentro de una misma celda.
+\end{definicion}
+
+\begin{definicion}[Segunda Forma Normal (\fn{2FN})]
+Una relación $R$ está en \textbf{Segunda Forma Normal (\fn{2FN})} si está en \fn{1FN} y \textbf{todo atributo no básico depende funcionalmente de forma completa de todas las claves candidatas} de $R$ (es decir, no existen dependencias funcionales parciales \dfp[parcial]{X}{Y}).
+\end{definicion}
+
+Por ejemplo, \rel{EMPLEADO-PROYECTO} con clave $\{\attr{nss},\attr{proyno}\}$ está en \fn{1FN}, pero \textbf{no está en \fn{2FN}} debido a las dependencias parciales \dfp[parcial]{\attr{nss}}{\attr{nombree}} y \dfp[parcial]{\attr{proyno}}{\attr{nombrep}, \attr{lugarp}}. Si toda clave candidata consta de un único atributo, la relación cumple automáticamente la \fn{2FN}.
+
+\begin{definicion}[Tercera Forma Normal (\fn{3FN})]
+Una relación $R(U, F)$ está en \textbf{Tercera Forma Normal (\fn{3FN})} si está en \fn{2FN} y para toda dependencia funcional no trivial $\df{X}{Y}$ que se cumple en $R$ se verifica al menos una de las dos condiciones siguientes:
+\begin{enumerate}
+  \item $X$ es una \textbf{superclave} de $R$, o bien
+  \item $Y$ está formado exclusivamente por \textbf{atributos básicos} (pertenecientes a alguna clave candidata).
+\end{enumerate}
+Equivalentemente, ninguna relación en \fn{3FN} presenta dependencias parciales ni dependencias transitivas de atributos no básicos respecto a las claves.
+\end{definicion}
+
+\begin{ejemplo}[Violación de \fn{3FN}]
+\begin{itemize}
+  \item \rel{EMP\_DEP} tiene clave $\{\attr{nss}\}$ (luego está en \fn{2FN}), pero \textbf{no está en \fn{3FN}} porque en $\df{\attr{depno}}{\attr{nombred},\attr{nssgte}}$, el determinante \attr{depno} no es superclave y \attr{nombred}, \attr{nssgte} son atributos no básicos (dependencia transitiva).
+  \item \rel{EMPLEADO-PROYECTO} tampoco está en \fn{3FN}, puesto que $\df{\attr{nss}}{\attr{nombree}}$ y $\df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}}$ incumplen ambas condiciones de la definición.
+\end{itemize}
+\end{ejemplo}
+
+\subsection{Forma Normal de Boyce-Codd (\fn{FNBC})}
+
+La \fn{FNBC} refuerza la \fn{3FN} eliminando la segunda alternativa (atributos básicos en el lado derecho), de modo que todo determinante de cualquier DF no trivial deba ser superclave:
+
+\begin{definicion}[Forma Normal de Boyce-Codd (\fn{FNBC})]
+Una relación $R(U, F)$ está en \textbf{Forma Normal de Boyce-Codd (\fn{FNBC})} si para toda dependencia funcional no trivial $\df{X}{Y}$ que se cumple en $R$, $X$ es necesariamente una \textbf{superclave} de $R$.
+\end{definicion}
+
+Toda relación en \fn{FNBC} está automáticamente en \fn{3FN}, pero el recíproco no siempre se cumple cuando existen claves candidatas compuestas y solapadas:
+
+\begin{ejemplo}[Diferencia entre \fn{3FN} y \fn{FNBC}]
+\begin{enumerate}
+  \item \textbf{\rel{PELICULAS}:} con clave $\{\attr{título}, \attr{año}, \attr{intérprete}\}$ y $F = \{\df{\attr{título},\attr{año}}{\attr{duración}},\, \df{\attr{título},\attr{año}}{\attr{tipo}},\, \df{\attr{título},\attr{año}}{\attr{estudio}}\}$, ninguna de las DF tiene una superclave en su izquierda ni atributos básicos en la derecha, por lo que no está en \fn{3FN} ni en \fn{FNBC}.
+  \item \textbf{\esqrel{TUTORES}{\attr{estudiante}, \attr{curso}, \attr{profesor}}:} con
+  \[
+    F = \bigl\{ \df{\attr{estudiante}, \attr{curso}}{\attr{profesor}}, \quad \df{\attr{profesor}}{\attr{curso}} \bigr\},
+  \]
+  las claves candidatas son $\{\attr{estudiante}, \attr{curso}\}$ y $\{\attr{estudiante}, \attr{profesor}\}$. Todos los atributos son básicos, de modo que la relación \textbf{sí está en \fn{3FN}}. Sin embargo, \textbf{no está en \fn{FNBC}} porque en $\df{\attr{profesor}}{\attr{curso}}$, \attr{profesor} no es superclave.
+\end{enumerate}
+\end{ejemplo}
+
+\subsection{Algoritmo de descomposición en \fn{FNBC}}
+
+La descomposición en \fn{FNBC} garantiza siempre la propiedad de \textbf{reunión sin pérdida} (j.s.p.), pero en ciertos esquemas con claves solapadas (como \rel{TUTORES}) puede no conservar todas las dependencias funcionales \cite{Connolly05, Silberschatz06}.
+
+\begin{pauta}[Algoritmo de descomposición en \fn{FNBC}]
+Partiendo de $\rho := \{R\}$:
+\begin{enumerate}
+  \item Mientras exista alguna relación $S \in \rho$ que \emph{no} esté en \fn{FNBC} debido a una dependencia no trivial $\df{X}{Y}$ válida en $S$ donde $X$ no es superclave de $S$:
+  \begin{itemize}
+    \item Sustituir $S$ en $\rho$ por dos nuevas relaciones: $S_1 = X \cup Y$ y $S_2 = S - Y$ (equivalentemente, $S_1 = \cierre{X} \cap S$ y $S_2 = S - (\cierre{X} - X)$).
+  \end{itemize}
+  \item Devolver $\rho$, cuyas relaciones estarán todas en \fn{FNBC} con j.s.p.
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Descomposición en \fn{FNBC} de \rel{EMPLEADO-PROYECTO}]
+Sea $R(\attr{nss}, \attr{nombree}, \attr{proyno}, \attr{nombrep}, \attr{lugarp}, \attr{horas})$ con clave $\{\attr{nss},\attr{proyno}\}$ y
+\[
+  F = \bigl\{ \df{\attr{nss}}{\attr{nombree}}, \quad \df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}}, \quad \df{\attr{nss},\attr{proyno}}{\attr{horas}} \bigr\}.
+\]
+\begin{enumerate}
+  \item Aplicamos la DF problemática $\df{\attr{nss}}{\attr{nombree}}$:
+  \begin{itemize}
+    \item $R_1(\pk{\attr{nss}}, \attr{nombree})$ con $F_1 = \{\df{\attr{nss}}{\attr{nombree}}\}$ (ya en \fn{FNBC}).
+    \item $R'(\attr{nss}, \attr{proyno}, \attr{nombrep}, \attr{lugarp}, \attr{horas})$ con $F' = \{\df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}},\, \df{\attr{nss},\attr{proyno}}{\attr{horas}}\}$ (no está en \fn{FNBC}).
+  \end{itemize}
+  \item Descomponemos $R'$ usando $\df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}}$:
+  \begin{itemize}
+    \item $R_2(\pk{\attr{proyno}}, \attr{nombrep}, \attr{lugarp})$ con $F_2 = \{\df{\attr{proyno}}{\attr{nombrep},\attr{lugarp}}\}$ (en \fn{FNBC}).
+    \item $R_3(\pk{\fk{\attr{nss}}}, \pk{\fk{\attr{proyno}}}, \attr{horas})$ con $F_3 = \{\df{\attr{nss},\attr{proyno}}{\attr{horas}}\}$ (en \fn{FNBC}).
+  \end{itemize}
+\end{enumerate}
+El resultado final $\{R_1, R_2, R_3\}$ está en \fn{FNBC}, es j.s.p. y en este caso conserva además todas las dependencias.
+\end{ejemplo}
+
+\subsection{Algoritmo de síntesis en \fn{3FN}}
+
+A diferencia del algoritmo anterior, el algoritmo de síntesis en \fn{3FN} garantiza simultáneamente que todas las tablas resultantes estén en \fn{3FN}, la propiedad de \textbf{reunión sin pérdida} y la \textbf{conservación de todas las dependencias funcionales} \cite{Silberschatz06, Elmasri02}.
+
+\begin{pauta}[Algoritmo de síntesis en \fn{3FN}]
+\begin{enumerate}
+  \item Calcular el \textbf{equivalente minimal} $F_{\min}$ de $F$.
+  \item Para cada dependencia $\df{X}{A} \in F_{\min}$ (o agrupando las que comparten el mismo determinante $X$), crear una relación con esquema $X \cup \{A\}$.
+  \item Comprobar si alguna \textbf{clave candidata} de $R$ está contenida íntegramente en alguna de las relaciones creadas; si no es así, añadir una relación adicional formada por los atributos de una clave candidata (garantiza la propiedad j.s.p.).
+  \item \emph{(Opcional)} Fusionar tablas procedentes de dependencias que compartan exactamente la misma parte izquierda (y eliminar cualquier relación cuyo esquema esté incluido en otra).
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Síntesis en \fn{3FN} de \rel{EMPLEADO-PROYECTO}]
+\begin{enumerate}
+  \item \textbf{Equivalente minimal:}
+  \[
+    F_{\min} = \bigl\{ \df{\attr{nss}}{\attr{nombree}}, \quad \df{\attr{proyno}}{\attr{nombrep}}, \quad \df{\attr{proyno}}{\attr{lugarp}}, \quad \df{\attr{nss},\attr{proyno}}{\attr{horas}} \bigr\}.
+  \]
+  \item \textbf{Creación de una tabla por cada DF de $F_{\min}$:}
+  \begin{itemize}
+    \item $R_1(\pk{\attr{nss}}, \attr{nombree})$ con $F_1 = \{\df{\attr{nss}}{\attr{nombree}}\}$.
+    \item $R_2(\pk{\attr{proyno}}, \attr{nombrep})$ con $F_2 = \{\df{\attr{proyno}}{\attr{nombrep}}\}$.
+    \item $R_3(\pk{\attr{proyno}}, \attr{lugarp})$ con $F_3 = \{\df{\attr{proyno}}{\attr{lugarp}}\}$.
+    \item $R_4(\pk{\attr{nss}}, \pk{\attr{proyno}}, \attr{horas})$ con $F_4 = \{\df{\attr{nss},\attr{proyno}}{\attr{horas}}\}$.
+  \end{itemize}
+  \item \textbf{Comprobación de clave candidata:} $\{\attr{nss},\attr{proyno}\}$ ya está contenida en $R_4$, por lo que no hace falta añadir ninguna tabla adicional.
+  \item \textbf{Fusión por parte izquierda común:} $R_2$ y $R_3$ comparten el determinante \attr{proyno} y se fusionan en $R_{2}'(\pk{\attr{proyno}}, \attr{nombrep}, \attr{lugarp})$, obteniéndose el esquema final en \fn{3FN}:
+  \[
+    R_1(\pk{\attr{nss}}, \attr{nombree}), \qquad R_{2}'(\pk{\attr{proyno}}, \attr{nombrep}, \attr{lugarp}), \qquad R_4(\pk{\fk{\attr{nss}}}, \pk{\fk{\attr{proyno}}}, \attr{horas}).
+  \]
+\end{enumerate}
+\end{ejemplo}
+
+\begin{aviso}[Algoritmos de las páginas 39 y 41]
+En el texto extraído de las diapositivas del tema (págs.~39 y~41), únicamente aparecían los títulos «Algoritmo de descomposición en FNBC» y «Algoritmo de descomposición en 3FN» sin el cuerpo de pseudocódigo (presumiblemente contenido en gráficos o cajas no extraídas). Los algoritmos presentados en esta sección se han formulado en estricta coherencia con los ejemplos resueltos paso a paso de las páginas~40 y~42 y con la bibliografía de referencia \cite{Connolly05, Silberschatz06, Elmasri02}.
+\end{aviso}

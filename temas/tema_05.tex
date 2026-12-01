@@ -1,0 +1,506 @@
+\chapter{El modelo de datos relacional y transformación conceptual-lógico}
+
+\section{Introducción al modelo de datos relacional}
+
+Una vez construido el esquema conceptual independiente de la tecnología, el siguiente paso en el diseño de una base de datos consiste en traducirlo a un \textbf{modelo de datos lógico}. En la práctica profesional y académica actual, el paradigma dominante para este nivel es el \textbf{modelo de datos relacional}, propuesto por Edgar F. Codd en 1970 y fundamentado rigurosamente en la teoría matemática de conjuntos y la lógica de predicados de primer orden \cite{Connolly05,Silberschatz06,Elmasri02}.
+
+El éxito del modelo relacional radica en tres pilares esenciales:
+\begin{itemize}
+  \item \textbf{Simplicidad estructural:} toda la información ---tanto los objetos del dominio como las asociaciones entre ellos--- se representa mediante una única estructura uniforme, la \emph{relación} (percibida por el usuario como una tabla bidimensional).
+  \item \textbf{Sólida base formal:} permite definir operaciones algebraicas y declarativas precisas (álgebra relacional y cálculo relacional, que sustentan SQL) y formular una teoría formal de normalización.
+  \item \textbf{Independencia lógica y física:} separa por completo \emph{qué} datos se almacenan y sus restricciones lógicas de \emph{cómo} se organizan físicamente en disco o en memoria.
+\end{itemize}
+
+\section{Terminología y estructura del modelo relacional}
+
+\subsection{Relaciones, tuplas, atributos y dominios}
+
+En el modelo relacional, la terminología matemática formal convive con una nomenclatura intuitiva orientada a tablas \cite{Connolly05}:
+
+\begin{definicion}[Relación, tupla, atributo y dominio]
+Sea $D_1, D_2, \dots, D_n$ una colección de conjuntos de valores atómicos llamados \textbf{dominios}.
+\begin{itemize}
+  \item Un \textbf{esquema de relación} $R(A_1: D_1, A_2: D_2, \dots, A_n: D_n)$ está formado por un nombre de relación $R$ y un conjunto finito de \textbf{atributos} (columnas) $\{A_1, \dots, A_n\}$, cada uno asociado a un dominio $D_i$ que acota los valores válidos que puede tomar.
+  \item Una \textbf{relación} (o instancia de relación, visualizada como \textbf{tabla}) es un conjunto matemático finito de \textbf{tuplas} (filas), donde cada tupla es una lista ordenada de valores $(v_1, v_2, \dots, v_n)$ tal que $v_i \in D_i$ (o bien toma el valor especial \texttt{NULL}). Matemáticamente, la extensión de $R$ es un subconjunto del producto cartesiano $D_1 \times D_2 \times \dots \times D_n$.
+  \item El \textbf{grado} (o aridad) de una relación es su número de atributos $n$. La \textbf{cardinalidad} de una instancia de relación es su número actual de tuplas.
+\end{itemize}
+\end{definicion}
+
+A diferencia de una hoja de cálculo arbitraria, una relación matemática debe satisfacer estrictamente las siguientes propiedades estructurales \cite{Connolly05}:
+\begin{enumerate}
+  \item \textbf{Cada celda contiene un único valor atómico:} no se admiten grupos repetitivos ni conjuntos de valores dentro de una misma casilla (propiedad conocida como Primera Forma Normal).
+  \item \textbf{Todos los valores de una columna pertenecen al mismo dominio.}
+  \item \textbf{Los nombres de los atributos son distintos} dentro de una misma relación.
+  \item \textbf{No existen tuplas duplicadas:} al tratarse de un conjunto matemático, dos filas idénticas no pueden coexistir en la misma relación.
+  \item \textbf{El orden de las tuplas y de los atributos es irrelevante} desde el punto de vista lógico.
+\end{enumerate}
+
+Un valor especial del modelo es el \textbf{valor nulo} (\texttt{NULL}), que no equivale al número cero ni a la cadena vacía, sino que representa la ausencia de un valor conocido para un atributo en una tupla concreta ---ya sea porque el dato se desconoce en ese momento o porque no resulta aplicable a dicha tupla.
+
+Para expresar de forma compacta los esquemas relacionales se utiliza la notación lineal, como en \esqrel{EMPLEADOS}{\pk{NSS}, salario, \fk{depno}}. En las herramientas CASE como DB-MAIN, las tablas relacionales se representan mediante cajas rectangulares que listan sus atributos, indican su identificador principal (\texttt{id: NSS}) y marcan índices o caminos de acceso físico-lógico (\texttt{acc}), tal como ilustra la Figura~\ref{fig:rel-empleados-dbmain}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[draw, fill=white, inner sep=5pt, align=left] (TAB) {
+      \begin{tabular}{l r r}
+        \multicolumn{3}{c}{\textbf{\rel{EMPLEADOS}}} \\ \toprule
+        \textbf{NSS} & \textbf{salario} & \textbf{depno} \\ \midrule
+        12345678A & 32\,000 & 10 \\
+        87654321B & 28\,500 & 20 \\ \bottomrule
+      \end{tabular}
+    };
+    \node[draw, fill=white, inner sep=5pt, align=left, right=2.0cm of TAB] (DBM) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{EMPLEADO}} \\ \hline
+        NSS \\
+        salario \\
+        depno \\ \hline
+        \texttt{id: NSS} \\
+        \texttt{acc} \\
+      \end{tabular}
+    };
+  \end{diagramatikz}
+  \caption{Representación tabular de \rel{EMPLEADOS} (izquierda) y su esquema equivalente en notación de la herramienta DB-MAIN (derecha).}
+  \label{fig:rel-empleados-dbmain}
+\end{figure}
+
+\subsection{Claves en el modelo relacional}
+
+Dado que una relación es un conjunto sin tuplas repetidas, siempre existe al menos un subconjunto de atributos capaz de distinguir cada fila de las demás. Este concepto se formaliza mediante la jerarquía de claves \cite{Connolly05,Elmasri02}:
+
+\begin{definicion}[Superclave, clave candidata, clave primaria, alternativa y ajena]
+Sea $R$ un esquema de relación con conjunto de atributos $U$:
+\begin{itemize}
+  \item \textbf{Superclave:} cualquier subconjunto $K \subseteq U$ cuyos valores identifican unívocamente a cada tupla de $R$ en toda instancia válida (es decir, no puede haber dos tuplas distintas con idénticos valores en $K$).
+  \item \textbf{Clave candidata:} toda superclave \emph{minimal}, esto es, que deja de ser superclave si se elimina cualquiera de sus atributos (no contiene subconjuntos propios que ya sean superclaves).
+  \item \textbf{Clave primaria (\pk{PK}):} la clave candidata seleccionada por el diseñador como mecanismo principal de identificación de las tuplas de $R$. Se denota subrayada (por ejemplo, \pk{NSS}).
+  \item \textbf{Clave alternativa:} cualquiera de las claves candidatas que no fue elegida como clave primaria.
+  \item \textbf{Clave ajena o foránea (\fk{FK}):} atributo o conjunto de atributos de una relación $R_1$ cuyos valores deben corresponderse con valores existentes de una clave candidata (habitualmente la clave primaria) de otra relación $R_2$ (o de la propia $R_1$), estableciendo así un vínculo lógico entre tuplas.
+\end{itemize}
+\end{definicion}
+
+\begin{ejemplo}[Identificación de claves en \rel{EMPLEADOS} y \textit{DreamHome}]
+En \esqrel{EMPLEADOS}{\pk{NSS}, salario, \fk{depno}}, cualquier combinación que incluya \attr{NSS} (como $\{NSS, salario\}$) es superclave, pero solo $\{NSS\}$ es minimal y, por tanto, clave candidata y clave primaria; por su parte, \fk{depno} actúa como clave ajena hacia \rel{DEPARTAMENTOS}. Análogamente, en la base de datos inmobiliaria \textit{DreamHome} \cite{Connolly05}, la relación \esqrel{SUCURSAL}{\pk{numSucursal}, calle, ciudad, codPostal} posee como claves candidatas \attr{numSucursal} y \attr{codPostal} (si cada sucursal tiene un código postal distinto): elegida \pk{numSucursal} como clave primaria, \attr{codPostal} queda como clave alternativa, mientras que en \esqrel{PERSONAL}{\pk{numEmpleado}, nombre, cargo, salario, \fk{numSucursal}} el atributo \fk{numSucursal} es la clave ajena que vincula a cada trabajador con su oficina.
+\end{ejemplo}
+
+\section{Integridad relacional y vistas}
+
+\subsection{Reglas de integridad: dominio, entidad y referencial}
+
+Para garantizar que los datos almacenados permanezcan coherentes y reflejen fielmente la realidad del dominio, el modelo relacional impone restricciones de integridad invariantes \cite{Connolly05,Silberschatz06}:
+
+\begin{enumerate}
+  \item \textbf{Integridad de dominio:} exige que todo valor no nulo de un atributo pertenezca al dominio declarado para dicho atributo (tipo de dato, rango permitido, formato o conjunto discreto de valores).
+  \item \textbf{Integridad de entidad:} establece que en una relación base, \emph{ningún atributo que forme parte de la clave primaria puede aceptar el valor \texttt{NULL}}.
+  \begin{quote}
+    \emph{Justificación:} la clave primaria sirve para identificar unívocamente cada tupla; si alguno de sus componentes fuese nulo, no podríamos distinguir ni referenciar de forma determinista dicha tupla dentro de la relación.
+  \end{quote}
+  \item \textbf{Integridad referencial:} establece que si existe una clave ajena en una relación $R_1$ que referencia a una relación $R_2$, todo valor de dicha clave ajena en una tupla de $R_1$ debe cumplir una de estas dos condiciones:
+  \begin{enumerate}
+    \item Coincidir con un valor de la clave candidata referenciada en alguna tupla actualmente existente en $R_2$, o bien
+    \item Ser íntegramente \texttt{NULL} (únicamente cuando la participación de $R_1$ en la asociación es opcional).
+  \end{enumerate}
+  \item \textbf{Restricciones generales (reglas de empresa):} reglas semánticas adicionales definidas por el negocio (por ejemplo, que la calificación de un alumno esté comprendida entre $0$ y $10$, o que un departamento no supere un número máximo de empleados).
+\end{enumerate}
+
+La Figura~\ref{fig:integridad-referencial} ilustra las reglas de integridad de entidad y referencial entre \rel{DEPARTAMENTOS} y \rel{EMPLEADOS}, junto con su especificación en DB-MAIN mediante una restricción de equivalencia referencial (\texttt{equ: Tra\_depno}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[draw, fill=white, inner sep=5pt, align=left] (DEP) {
+      \begin{tabular}{l l}
+        \multicolumn{2}{c}{\textbf{\rel{DEPARTAMENTOS}}} \\ \toprule
+        \pk{DEPNO} & \textbf{NOMBRE} \\ \midrule
+        10 & Personal \\
+        20 & Producción \\ \bottomrule
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=5pt, align=left, below=1.2cm of DEP] (EMP) {
+      \begin{tabular}{l r l}
+        \multicolumn{3}{c}{\textbf{\rel{EMPLEADOS}}} \\ \toprule
+        \pk{NSS} & \textbf{SALARIO} & \fk{DEPNO} \\ \midrule
+        11122233C & 30\,000 & 10 \\
+        44455566D & 27\,000 & 20 \\ \bottomrule
+      \end{tabular}
+    };
+
+    \draw[flecha er] (EMP.north east) to[out=45, in=-45] node[right, font=\scriptsize, align=left] {Integridad\\referencial} (DEP.south east);
+
+    % DB-MAIN a la derecha
+    \node[draw, fill=white, inner sep=5pt, align=left, right=2.6cm of DEP] (DBDEP) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{DEPARTAMENTOS}} \\ \hline
+        depno \\
+        nombre \\ \hline
+        \texttt{id: depno} \\
+        \texttt{acc} \\
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=5pt, align=left, right=2.6cm of EMP] (DBEMP) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{EMPLEADOS}} \\ \hline
+        NSS \\
+        salario \\
+        depno \\ \hline
+        \texttt{Tra\_depno} \\
+        \texttt{id: NSS} \\
+        \texttt{acc} \\
+        \texttt{equ: Tra\_depno} \\
+        \texttt{acc} \\
+      \end{tabular}
+    };
+
+    \draw[flecha er] (DBEMP.north) -- (DBDEP.south);
+  \end{diagramatikz}
+  \caption{Integridad de entidad (\pk{DEPNO}, \pk{NSS} nunca nulos) e integridad referencial (\fk{DEPNO} en \rel{EMPLEADOS} apuntando a \pk{DEPNO} en \rel{DEPARTAMENTOS}), en notación tabular y DB-MAIN.}
+  \label{fig:integridad-referencial}
+\end{figure}
+
+Para preservar la integridad referencial cuando se modifica o elimina una tupla referenciada en la tabla padre ($R_2$), el modelo relacional contempla cuatro políticas reactivas estándar \cite{Connolly05}:
+\begin{itemize}
+  \item \textbf{\texttt{RESTRICT} / \texttt{NO ACTION}:} rechaza la operación si existen tuplas hijas en $R_1$ que referencian a la tupla afectada.
+  \item \textbf{\texttt{CASCADE}:} propaga automáticamente el borrado o la actualización a las tuplas hijas dependientes en $R_1$.
+  \item \textbf{\texttt{SET NULL}:} asigna \texttt{NULL} a la clave ajena de las tuplas hijas afectadas (solo válido si la clave ajena admite nulos).
+  \item \textbf{\texttt{SET DEFAULT}:} sustituye la clave ajena de las tuplas hijas por un valor por defecto válido en $R_2$.
+\end{itemize}
+
+\subsection{Vistas en el modelo relacional}
+
+Además de las relaciones almacenadas de forma permanente, el modelo relacional contempla el concepto de \textbf{vista} como elemento fundamental del nivel externo en la arquitectura de tres niveles \cite{Connolly05}:
+
+\begin{definicion}[Relación base y vista]
+Una \textbf{relación base} es una relación con nombre cuyos datos se almacenan físicamente en la base de datos.
+
+Una \textbf{vista} es una relación \emph{virtual} o derivada que no almacena tuplas propias de manera permanente (salvo en el caso especial de las vistas materializadas), sino que se define mediante una consulta relacional sobre una o más relaciones base (u otras vistas) y cuyo contenido se calcula dinámicamente en el momento en que se consulta.
+\end{definicion}
+
+Las vistas aportan cuatro beneficios esenciales en la administración y explotación de bases de datos \cite{Connolly05}:
+\begin{enumerate}
+  \item \textbf{Seguridad y confidencialidad:} permiten restringir el acceso a determinados atributos sensibles (por ejemplo, ocultando \attr{salario} en \rel{EMPLEADOS}) o a subconjuntos específicos de filas (por ejemplo, mostrando solo los empleados de un departamento).
+  \item \textbf{Simplicidad:} encapsulan consultas complejas con múltiples reuniones (\textit{joins}) o agregaciones bajo un nombre sencillo reutilizable.
+  \item \textbf{Personalización:} ofrecen a cada perfil de usuario una perspectiva adaptada a sus necesidades (por ejemplo, en \textit{DreamHome}, una vista por sucursal con los inmuebles disponibles).
+  \item \textbf{Independencia lógica de datos:} aíslan a las aplicaciones y usuarios frente a cambios estructurales en las relaciones base (si una tabla se divide o renombra, puede mantenerse la vista con la interfaz original).
+\end{enumerate}
+
+Como contrapartida, \textbf{no todas las vistas son actualizables}: aunque cualquier vista puede consultarse sin restricción, las operaciones de inserción, borrado o modificación a través de una vista solo están permitidas cuando cada tupla de la vista se corresponde unívocamente con una única tupla de una relación base (no son actualizables, en general, las vistas que incluyen funciones de agregación, \texttt{DISTINCT}, o reuniones complejas donde el SGBD no puede determinar qué tabla base modificar sin ambigüedad) \cite{Connolly05}.
+
+\section{Diseño lógico: transición del esquema conceptual al relacional}
+
+\subsection{Diseño lógico frente a diseño físico}
+
+Al abordar la fase de diseño que sigue al modelado conceptual es imprescindible separar dos niveles de decisión:
+\begin{itemize}
+  \item \textbf{Diseño lógico (\emph{QUÉ}):} transforma el esquema conceptual en un conjunto de relaciones, claves y restricciones propias del modelo relacional, \emph{sin tener en cuenta qué SGBD concreto} se utilizará finalmente (Oracle, PostgreSQL, MySQL, etc.).
+  \item \textbf{Diseño físico (\emph{CÓMO}):} decide las estructuras físicas de almacenamiento, índices, particionado, tipos de datos concretos y optimizaciones de rendimiento \emph{teniendo en cuenta el SGBD específico} elegido para la implantación.
+\end{itemize}
+
+\subsection{Metodología del diseño lógico}
+
+La obtención de un esquema lógico relacional de calidad se articula en seis pasos sistemáticos:
+\begin{enumerate}
+  \item \textbf{Obtener las relaciones del modelo relacional} aplicando reglas deterministas de transformación sobre cada constructor del esquema conceptual E/R-EER.
+  \item \textbf{Validar las tablas resultantes} empleando la teoría del diseño relacional (normalización) para eliminar anomalías de actualización y redundancias.
+  \item \textbf{Validar contra las transacciones de usuario} para asegurar que las consultas e inserciones críticas disponen de caminos de navegación completos.
+  \item \textbf{Definir las restricciones de integridad} (de entidad, referenciales y de dominio o negocio).
+  \item \textbf{Revisar el modelo de datos con los usuarios} para confirmar la fidelidad semántica.
+  \item \textbf{(Opcional) Fusionar los esquemas particulares} en un esquema relacional global si el diseño se desarrolló por vistas separadas.
+\end{enumerate}
+
+\subsection{Esquema conceptual de partida: la base de datos de la Universidad}
+
+Para ilustrar paso a paso las reglas de transformación, partiremos del esquema conceptual refinado de la base de datos de la Universidad presentado en la Figura~\ref{fig:eer-partida-t5}, que incorpora:
+\begin{itemize}
+  \item Entidades fuertes: \ent{ALUMNO} (\pk{NIA}), \ent{ASIGNATURA} (\pk{codigo}), \ent{PLAN\_ESTUDIOS} (\pk{codigo}) y \ent{PROFESOR} (\pk{NSS}).
+  \item Entidad débil: \ent{EXAMEN}, dependiente de \ent{ASIGNATURA} mediante \texttt{debil\_de} e identificada por \texttt{debil\_de.ASIGNATURA} junto con el discriminante \attr{convocatoria}.
+  \item Especialización total y exclusiva de \ent{PROFESOR} en \ent{OTRO} y \ent{EMERITO}, participando únicamente \ent{OTRO} en \texttt{impartir}.
+  \item Relaciones \texttt{cursar} (con atributo \attr{calificacion}), \texttt{formar\_parte}, \texttt{impartir} y \texttt{debil\_de}.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (ALU) {\ent{ALUMNO}};
+    \node[relacion, right=1.8cm of ALU] (CUR) {cursar};
+    \node[entidad, right=1.8cm of CUR] (ASIG) {\ent{ASIGNATURA}};
+    \node[relacion, right=1.8cm of ASIG] (IMP) {impartir};
+    \node[entidad, right=1.8cm of IMP] (OTRO) {\ent{OTRO}};
+
+    \node[jerarquia, above right=1.0cm and 0.5cm of OTRO] (JER) {d};
+    \node[entidad, above=0.9cm of JER] (PROF) {\ent{PROFESOR}};
+    \node[entidad, below right=1.0cm and 0.5cm of JER] (EMER) {\ent{EMERITO}};
+
+    \node[relacion, below=1.3cm of ASIG] (FORM) {formar\_parte};
+    \node[entidad, below=1.3cm of FORM] (PLAN) {\ent{PLAN\_ESTUDIOS}};
+
+    \node[relacion debil, above=1.3cm of ASIG] (DEB) {debil\_de};
+    \node[entidad debil, above=1.3cm of DEB] (EX) {\ent{EXAMEN}};
+
+    \node[atributo, below=0.8cm of CUR] (ACAL) {\attr{calificacion}};
+    \draw[linea er] (CUR) -- (ACAL);
+
+    \draw[linea er] (ALU) -- node[cardinalidad, above, near start] {1-N} (CUR);
+    \draw[linea er] (CUR) -- node[cardinalidad, above, near end] {0-N} (ASIG);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, above, near start] {1-N} (IMP);
+    \draw[linea er] (IMP) -- node[cardinalidad, above, near end] {1-N} (OTRO);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, right, near start] {1-N} (FORM);
+    \draw[linea er] (FORM) -- node[cardinalidad, right, near end] {1-N} (PLAN);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, right, near start] {0-N} (DEB);
+    \draw[linea er] (DEB) -- node[cardinalidad, right, near end] {1-1} (EX);
+
+    \draw[linea er, double] (PROF) -- (JER);
+    \draw[linea er] (JER) -- (OTRO);
+    \draw[linea er] (JER) -- (EMER);
+  \end{diagramatikz}
+  \caption{Esquema conceptual EER de partida de la Universidad para la transformación al modelo relacional.}
+  \label{fig:eer-partida-t5}
+\end{figure}
+
+\section{Reglas sistemáticas de transformación E/R y EER a tablas}
+
+\subsection{Transformación de entidades fuertes y tratamiento de atributos}
+
+\begin{pauta}[Regla 1: Entidades fuertes]
+Cada tipo de entidad fuerte genera una relación con el mismo nombre, que incluye todos sus atributos simples y adopta el identificador de la entidad como su \textbf{clave primaria}.
+\end{pauta}
+
+Respecto a los distintos tipos de atributos definidos en el nivel conceptual \cite{Connolly05,Elmasri02}:
+\begin{itemize}
+  \item \textbf{Atributos simples:} pasan directamente como columnas de la tabla.
+  \item \textbf{Atributos compuestos:} se sustituyen por el conjunto de sus atributos simples componentes (por ejemplo, \attr{direccion} se descompone en \attr{calle}, \attr{numero}, \attr{cp}, \attr{ciudad} si se modeló como compuesto).
+  \item \textbf{Atributos multivaluados:} al exigir el modelo relacional atomicidad de valores, cada atributo multivaluado origina una \emph{nueva relación} formada por la clave primaria de la entidad (como clave ajena) junto con el propio atributo multivaluado; la clave primaria de esta nueva tabla suele ser la combinación de ambos.
+  \item \textbf{Atributos derivados:} no se almacenan como columnas en las tablas base (se calculan mediante consultas o vistas).
+\end{itemize}
+
+Aplicando la Regla 1 a las entidades fuertes de la Universidad (tratando \attr{direccion} y \attr{telefono} como simples en el esquema simplificado de las diapositivas):
+\[
+  \text{\esqrel{ALUMNO}{\pk{NIA}, nombre, direccion, fnac, telefono, DNI}}
+\]
+\[
+  \text{\esqrel{ASIGNATURA}{\pk{codigo}, nombre, creditos}} \qquad
+  \text{\esqrel{PLAN\_ESTUDIOS}{\pk{codigo}, nombre, fecha}}
+\]
+
+\subsection{Transformación de entidades débiles}
+
+\begin{pauta}[Regla 2: Entidades débiles]
+Cada tipo de entidad débil genera una relación con el mismo nombre que incorpora todos sus atributos propios más la clave primaria de la entidad fuerte propietaria (como \textbf{clave ajena}). La \textbf{clave primaria} de la relación resultante se forma componiendo dicha clave ajena con el atributo discriminante de la entidad débil.
+\end{pauta}
+
+En el caso de \ent{EXAMEN}, que depende de \ent{ASIGNATURA} con discriminante \attr{convocatoria}, el identificador \texttt{debil\_de.ASIGNATURA} se materializa propagando \fk{codigo} (código de asignatura) y uniéndolo con \attr{convocatoria}:
+\[
+  \text{\esqrel{EXAMEN}{\pk{\fk{codigo}}, \pk{convocatoria}, fecha}}
+\]
+donde \fk{codigo} referencia a \rel{ASIGNATURA}(\pk{codigo}).
+
+\subsection{Transformación de relaciones de grado $N$}
+
+\begin{pauta}[Regla 3: Relaciones de grado $N$ ($N \ge 3$)]
+Toda relación de grado $N$ ($N \ge 3$) genera una relación propia con el nombre de la relación, sus atributos propios y las claves primarias de todas las entidades participantes como \textbf{claves ajenas}. Su clave primaria se forma con el conjunto de dichas claves ajenas (o un subconjunto minimal de las mismas si alguna entidad participa con cardinalidad máxima $1$).
+\end{pauta}
+
+\begin{ejemplo}[Transformación de la relación ternaria \texttt{libro\_texto}]
+Considérese una relación ternaria \texttt{libro\_texto} que asocia con cardinalidades \texttt{0-N} en los tres extremos a \ent{ALUMNO} (\pk{NIA}), \ent{ASIGNATURA} (\pk{codigo}) y \ent{LIBRO\_RECOMENDADO} (\pk{ISBN}, \attr{titulo}, \attr{autores}, \attr{editorial}, \attr{edicion}, \attr{fecha}). La transformación genera la tabla:
+\[
+  \text{\esqrel{LIBRO\_TEXTO}{\pk{\fk{NIA}}, \pk{\fk{codigo}}, \pk{\fk{ISBN}}}}
+\]
+junto con las tres tablas correspondientes a las entidades fuertes participantes.
+\end{ejemplo}
+
+\subsection{Transformación de relaciones binarias ($N:M$, $1:N$ y $1:1$)}
+
+La traducción de una relación binaria depende directamente de las cardinalidades máximas (y mínimas) de ambos extremos \cite{Connolly05,Elmasri02}:
+
+\subsubsection*{Relaciones varios a varios ($N:M$)}
+
+\begin{pauta}[Regla 4: Relaciones binarias $N:M$]
+Una relación varios a varios genera obligatoriamente una \textbf{nueva relación} con el mismo nombre, que incluye los atributos propios de la relación y las claves primarias de ambas entidades participantes como claves ajenas; la combinación de ambas claves ajenas constituye su \textbf{clave primaria}.
+\end{pauta}
+
+En el esquema de la Universidad, las tres relaciones $N:M$ (\texttt{cursar}, \texttt{formar\_parte} e \texttt{impartir}) se traducen en sendas tablas puente:
+\begin{align*}
+  &\text{\esqrel{CURSAR}{\pk{\fk{NIA}}, \pk{\fk{codigo}}, calificacion}} \\
+  &\text{\esqrel{FORMAR\_PARTE}{\pk{\fk{cod\_asignatura}}, \pk{\fk{cod\_plan}}}} \\
+  &\text{\esqrel{IMPARTIR}{\pk{\fk{NSS}}, \pk{\fk{codigo}}}}
+\end{align*}
+(renombrando convenientemente los atributos en \rel{FORMAR\_PARTE} para evitar colisión entre ambos atributos \attr{codigo}).
+
+\subsubsection*{Relaciones uno a varios ($1:N$ o $N:1$)}
+
+\begin{pauta}[Regla 5: Relaciones binarias $1:N$]
+Una relación uno a varios puede transformarse de \textbf{dos maneras}:
+\begin{enumerate}
+  \item \textbf{En una tabla equivalente:} se crea una nueva relación con las claves primarias de ambas entidades y los atributos propios de la relación, tomando como clave primaria la clave de la entidad cuyo extremo tiene $\operatorname{card\_max} = 1$.
+  \item \textbf{Mediante absorción (propagación de clave ajena):} la clave primaria de la entidad del lado «uno» ($\operatorname{card\_max} = N$) y los atributos de la relación se absorben dentro de la tabla derivada de la entidad que tiene $\operatorname{card\_max} = 1$ (el lado «muchos»).
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Transformación de \ent{MATRICULA} -- \texttt{realizar} -- \ent{ALUMNO}]
+Supóngase la relación \texttt{realizar} donde cada \ent{ALUMNO} realiza \texttt{1-N} matrículas y cada \ent{MATRICULA} corresponde a \texttt{1-1} alumno:
+\begin{itemize}
+  \item \textbf{Opción (a) --- Tabla equivalente:}
+  \[
+    \begin{gathered}
+      \esqrel{MATRICULA}{\pk{nro\_matricula}, calificacion} \\
+      \esqrel{ALUMNO}{\pk{NIA}, nombre, dir, fnac, tfno, DNI} \\
+      \esqrel{REALIZAR}{\pk{\fk{nro\_matricula}}, \fk{NIA}}
+    \end{gathered}
+  \]
+  \item \textbf{Opción (b) --- Absorción hacia \ent{MATRICULA} ($\operatorname{card\_max} = 1$):}
+  \[
+    \begin{gathered}
+      \esqrel{MATRICULA}{\pk{nro\_matricula}, calificacion, \fk{NIA}} \\
+      \esqrel{ALUMNO}{\pk{NIA}, nombre, dir, fnac, tfno, DNI}
+    \end{gathered}
+  \]
+\end{itemize}
+Cuando la participación del lado $\operatorname{card\_max} = 1$ es obligatoria (\texttt{1-1}), la absorción es la solución estándar porque evita una tabla adicional y \fk{NIA} nunca será nulo. En cambio, si la participación fuese opcional (\texttt{0-1}) con una proporción muy alta de instancias no relacionadas, la tabla equivalente (opción a) evita almacenar gran cantidad de valores \texttt{NULL}.
+\end{ejemplo}
+
+\subsubsection*{Relaciones uno a uno ($1:1$)}
+
+\begin{pauta}[Regla 6: Relaciones binarias $1:1$]
+Una relación uno a uno puede transformarse de \textbf{tres maneras} principales:
+\begin{enumerate}
+  \item \textbf{Absorción hacia la primera entidad:} se propaga la clave primaria de la segunda entidad (como clave ajena única) y los atributos de la relación hacia la primera.
+  \item \textbf{Absorción hacia la segunda entidad:} operación simétrica propagando la clave hacia la segunda entidad.
+  \item \textbf{En una tabla equivalente:} se crea una relación intermedia que contiene ambas claves ajenas (una como clave primaria y la otra como clave alternativa única).
+\end{enumerate}
+(Adicionalmente, cuando ambas participaciones son obligatorias \texttt{1-1} y no hay semántica que aconseje separarlas, pueden fusionarse ambas entidades en una única tabla \cite{Connolly05,Elmasri02}).
+\end{pauta}
+
+\begin{ejemplo}[Transformación de \ent{FACTURA} -- \texttt{justificar} -- \ent{PAGO}]
+Consideremos una relación \texttt{justificar} donde cada \ent{FACTURA} (\pk{nro\_factura}, \attr{fecha}, \attr{emisor}) justifica \texttt{1-1} \ent{PAGO}, y cada \ent{PAGO} (\pk{nro\_pago}, \attr{nro\_tarjeta}, \attr{fecha}, \attr{valor}) está justificado por \texttt{0-1} factura (puede haber pagos sin factura):
+\begin{itemize}
+  \item \textbf{Absorción en \rel{FACTURA} (recomendada, pues su participación es \texttt{1-1} y evita nulos):}
+  \[
+    \begin{gathered}
+      \esqrel{PAGO}{\pk{nro\_pago}, nro\_tarjeta, fecha, valor} \\
+      \esqrel{FACTURA}{\pk{nro\_factura}, fecha, emisor, \fk{nro\_pago}}
+    \end{gathered}
+  \]
+  (imponiendo restricción de unicidad sobre \fk{nro\_pago} para preservar la cardinalidad 1:1).
+  \item \textbf{Absorción en \rel{PAGO} (admitiría \texttt{NULL} en \fk{nro\_factura} para pagos sin factura):}
+  \[
+    \begin{gathered}
+      \esqrel{PAGO}{\pk{nro\_pago}, nro\_tarjeta, fecha, valor, \fk{nro\_factura}} \\
+      \esqrel{FACTURA}{\pk{nro\_factura}, fecha, emisor}
+    \end{gathered}
+  \]
+  \item \textbf{Tabla equivalente:}
+  \[
+    \begin{gathered}
+      \esqrel{PAGO}{\pk{nro\_pago}, nro\_tarjeta, fecha, valor} \\
+      \esqrel{FACTURA}{\pk{nro\_factura}, fecha, emisor} \\
+      \esqrel{JUSTIFICAR}{\pk{\fk{nro\_pago}}, \fk{nro\_factura}}
+    \end{gathered}
+  \]
+\end{itemize}
+\end{ejemplo}
+
+\begin{nota}[Denominación de la relación en las transparencias]
+En la presentación original del tema, la tabla equivalente de este ejemplo figura denominada como \rel{EMITIR} mientras que el diagrama E/R etiqueta la relación como \texttt{justificar}; en cualquier caso, el patrón estructural de la tabla intermedia es idéntico.
+\end{nota}
+
+\subsubsection*{Relaciones reflexivas (recursivas)}
+
+Las relaciones unarias o reflexivas siguen exactamente las mismas reglas según su cardinalidad máxima \cite{Connolly05,Elmasri02}: si es $1:N$ (como \texttt{dirige} en \ent{EMPLEADO}), la clave primaria de la tabla se propaga como clave ajena sobre la propia tabla bajo un rol diferenciado (\esqrel{EMPLEADO}{\pk{NSS}, nombre, \fk{NSS\_jefe}}); si es $N:M$ (como \texttt{referencia} entre libros), se genera una tabla auxiliar con dos claves ajenas que referencian a la misma relación (\esqrel{REFERENCIA}{\pk{\fk{ISBN\_origen}}, \pk{\fk{ISBN\_citado}}}).
+
+\subsection{Transformación de jerarquías de especialización y generalización}
+
+Para traducir una jerarquía EER existen tres estrategias clásicas, ilustradas en el Cuadro~\ref{tab:estrategias-jerarquia} sobre la especialización total y exclusiva de \ent{PROFESOR} (\ent{OTRO} y \ent{EMERITO}) \cite{Connolly05,Elmasri02}:
+
+\begin{pauta}[Regla 7: Transformación de subconjuntos (especialización / generalización)]
+\begin{enumerate}
+  \item \textbf{Opción (a) --- Una tabla para cada tipo de entidad:} se crea una relación para la superclase con todos los atributos comunes y una relación para cada subclase con su clave primaria heredada (que actúa también como clave ajena hacia la superclase) más sus atributos específicos.
+  \item \textbf{Opción (b) --- Una tabla para cada subconjunto:} se elimina la relación de la superclase y cada subconjunto genera una tabla que hereda todos los atributos e identificador de la entidad general junto con sus atributos propios.
+  \item \textbf{Opción (c) --- Una única tabla para la entidad general:} se fusionan superclase y subclases en una sola tabla, añadiendo uno o varios atributos discriminantes (\attr{tipo}) para indicar a qué subconjunto pertenece cada tupla (y dejando en \texttt{NULL} los atributos específicos de las subclases ajenas).
+\end{enumerate}
+\end{pauta}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparativa de las tres estrategias de transformación para \ent{PROFESOR} (\ent{OTRO}, \ent{EMERITO}).}
+  \label{tab:estrategias-jerarquia}
+  \begin{tabularx}{\textwidth}{@{}p{2.8cm} >{\raggedright\arraybackslash}p{6.8cm} X@{}}
+    \toprule
+    \textbf{Estrategia} & \textbf{Esquema relacional resultante} & \textbf{Criterios de aplicabilidad} \\
+    \midrule
+    \textbf{(a) Tabla por entidad} &
+    \esqrel{PROFESOR}{\pk{NSS}, nombre, departamento} \newline
+    \esqrel{OTRO}{\pk{\fk{NSS}}} \newline
+    \esqrel{EMERITO}{\pk{\fk{NSS}}} &
+    Válida para \textbf{cualquier} cobertura (parcial o total, exclusiva o superpuesta). Además, \rel{IMPARTIR} referencia directamente a \rel{OTRO}(\pk{NSS}), reforzando por integridad referencial que los eméritos no impartan clase. \\
+    \midrule
+    \textbf{(b) Tabla por subconjunto} &
+    \esqrel{PROFESOR\_NO\_EMERITO}{\pk{NSS}, nombre, departamento} \newline
+    \esqrel{PROFESOR\_EMERITO}{\pk{NSS}, nombre, departamento} &
+    \textbf{Solo recomendable si la cobertura es total y exclusiva} («solo los subconjuntos»). Evita \textit{joins} al consultar un subtipo concreto, pero exige unir tablas al consultar todos los profesores. \\
+    \midrule
+    \textbf{(c) Tabla única general} &
+    \esqrel{PROFESOR}{\pk{NSS}, nombre, departamento, tipo} &
+    Muy eficiente si las operaciones consultan conjuntamente a todos los profesores y hay pocos atributos específicos. Pierde la restricción referencial directa que impide a un emérito aparecer en \rel{IMPARTIR}. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Para decidir entre las opciones (a), (b) y (c), debemos fijarnos siempre en dos criterios fundamentales:
+\begin{enumerate}
+  \item \textbf{Las propiedades de cobertura:} la opción (b) exige cobertura \emph{total} (para no perder entidades que no pertenezcan a ninguna subclase) y \emph{exclusiva} (para no duplicar datos de una misma entidad en varias tablas); si la jerarquía es parcial o superpuesta, la opción (a) suele ser la más segura.
+  \item \textbf{Las operaciones más relevantes en la base de datos:} si las transacciones frecuentes acceden de forma conjunta a toda la superclase conviene (a) o (c); si discriminan por subclase y existen atributos o relaciones exclusivas de cada subtipo (como \texttt{impartir} ligado únicamente a \ent{OTRO}), la opción (a) preserva la integridad referencial nativa del modelo relacional sin disparadores complejos.
+\end{enumerate}
+
+\section{Validación del esquema relacional y definición de restricciones}
+
+Aplicando las reglas anteriores al esquema conceptual de la Universidad (Figura~\ref{fig:eer-partida-t5}) y adoptando la estrategia (a) para la jerarquía de \ent{PROFESOR} con el fin de garantizar mediante clave ajena que solo \rel{OTRO} pueda impartir asignaturas, se obtiene el esquema lógico completo resumido en el Cuadro~\ref{tab:esquema-logico-universidad}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Esquema lógico relacional completo de la base de datos de la Universidad.}
+  \label{tab:esquema-logico-universidad}
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    \textbf{Relación} & \textbf{Atributos y claves} & \textbf{Origen conceptual} \\
+    \midrule
+    \rel{ALUMNO} & \pk{NIA}, nombre, direccion, fnac, telefono, DNI & Entidad fuerte \ent{ALUMNO} \\
+    \rel{ASIGNATURA} & \pk{codigo}, nombre, creditos & Entidad fuerte \ent{ASIGNATURA} \\
+    \rel{PLAN\_ESTUDIOS} & \pk{codigo}, nombre, fecha & Entidad fuerte \ent{PLAN\_ESTUDIOS} \\
+    \rel{EXAMEN} & \pk{\fk{codigo}}, \pk{convocatoria}, fecha & Entidad débil \ent{EXAMEN} \\
+    \rel{PROFESOR} & \pk{NSS}, nombre, departamento & Superclase \ent{PROFESOR} \\
+    \rel{OTRO} & \pk{\fk{NSS}} & Subconjunto \ent{OTRO} \\
+    \rel{EMERITO} & \pk{\fk{NSS}} & Subconjunto \ent{EMERITO} \\
+    \rel{CURSAR} & \pk{\fk{NIA}}, \pk{\fk{codigo}}, calificacion & Relación $N:M$ \texttt{cursar} \\
+    \rel{FORMAR\_PARTE} & \pk{\fk{cod\_asig}}, \pk{\fk{cod\_plan}} & Relación $N:M$ \texttt{formar\_parte} \\
+    \rel{IMPARTIR} & \pk{\fk{NSS}}, \pk{\fk{codigo}} & Relación $N:M$ \texttt{impartir} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Completada la obtención inicial de las tablas (paso 1 del diseño lógico), el ingeniero debe ejecutar las fases de validación y refinamiento:
+\begin{itemize}
+  \item \textbf{Validación con teoría relacional (normalización):} comprobar que cada relación carece de dependencias funcionales anómalas que generen redundancia (aspecto que se formalizará mediante formas normales en capítulos posteriores).
+  \item \textbf{Validación frente a transacciones de usuario:} verificar sobre las tablas del Cuadro~\ref{tab:esquema-logico-universidad} que toda operación prevista es resoluble. Por ejemplo, para obtener los profesores que dan clase a un alumno concreto en sus asignaturas, basta enlazar \rel{ALUMNO} $\to$ \rel{CURSAR} $\to$ \rel{ASIGNATURA} $\to$ \rel{IMPARTIR} $\to$ \rel{OTRO} $\to$ \rel{PROFESOR}. (Nótese que si también se necesitase conocer directamente en qué plan de estudios está matriculado un alumno, habría que incorporar la relación correspondiente detectada en el análisis conceptual).
+  \item \textbf{Definición de restricciones de integridad:}
+  \begin{itemize}
+    \item \emph{De entidad:} ninguna clave primaria (\pk{NIA}, \pk{codigo}, \pk{NSS}, etc.) admite \texttt{NULL}. Además, \attr{DNI} en \rel{ALUMNO} debe declararse clave alternativa única.
+    \item \emph{Referencial:}
+    \begin{itemize}[noitemsep,topsep=2pt]
+      \item \rel{EXAMEN}.\fk{codigo} $\to$ \rel{ASIGNATURA}(\pk{codigo})
+      \item \rel{OTRO}.\fk{NSS} y \rel{EMERITO}.\fk{NSS} $\to$ \rel{PROFESOR}(\pk{NSS})
+      \item \rel{CURSAR}.\fk{NIA} $\to$ \rel{ALUMNO}(\pk{NIA})
+      \item \rel{CURSAR}.\fk{codigo} $\to$ \rel{ASIGNATURA}(\pk{codigo})
+      \item \rel{FORMAR\_PARTE}.\fk{cod\_asig} $\to$ \rel{ASIGNATURA}(\pk{codigo})
+      \item \rel{FORMAR\_PARTE}.\fk{cod\_plan} $\to$ \rel{PLAN\_ESTUDIOS}(\pk{codigo})
+      \item \rel{IMPARTIR}.\fk{NSS} $\to$ \rel{OTRO}(\pk{NSS})
+      \item \rel{IMPARTIR}.\fk{codigo} $\to$ \rel{ASIGNATURA}(\pk{codigo})
+    \end{itemize}
+    \item \emph{Otras restricciones:} dominios válidos (por ejemplo, \attr{calificacion} $\in [0, 10]$, \attr{convocatoria} $\in \{\text{ordinaria}, \text{extraordinaria}\}$), disjunción entre \rel{OTRO} y \rel{EMERITO}, y cardinalidades mínimas obligatorias (\texttt{1-N} en \texttt{impartir} y \texttt{formar\_parte}).
+  \end{itemize}
+  \item \textbf{Revisión final y fusión opcional:} presentar el esquema relacional y sus restricciones a los usuarios y, en proyectos modulares, unificar los esquemas lógicos locales en un esquema lógico global consistente.
+\end{itemize}

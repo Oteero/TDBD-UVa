@@ -1,0 +1,209 @@
+\chapter{Entorno de las Bases de Datos}
+
+\begin{nota}[Objetivos y referencias del tema]
+Este capítulo describe el entorno técnico de un sistema de bases de datos, centrándose en la arquitectura en tres niveles, la independencia de datos, los modelos de datos, los lenguajes DDL/DML y las funciones y componentes de un Sistema Gestor de Bases de Datos (SGBD). Sus contenidos corresponden a los apartados 2.1 a 2.5 de~\cite{Connolly05}, con referencias complementarias en~\cite{Silberschatz06} y~\cite{Elmasri02}. Al completar el tema se persigue:
+\begin{itemize}
+  \item Distinguir claramente entre una base de datos y un Sistema Gestor de Bases de Datos.
+  \item Conocer los problemas que resuelve un SGBD y sus componentes básicos.
+  \item Comprender la relevancia de la independencia lógica y física de los datos.
+  \item Entender qué es un modelo de datos y diferenciar los distintos tipos de modelos.
+\end{itemize}
+\end{nota}
+
+\section{Arquitectura en tres niveles e independencia de datos}
+
+La arquitectura clásica de referencia para los sistemas de bases de datos fue propuesta por el grupo ANSI/X3/SPARC (conocida como \textbf{arquitectura ANSI-SPARC en tres niveles})~\cite{Connolly05}. Su diseño responde a tres motivaciones fundamentales:
+\begin{enumerate}
+  \item Lograr la \textbf{separación entre los programas de aplicación y los datos} almacenados.
+  \item Soportar \textbf{múltiples vistas de usuario}, de modo que cada colectivo acceda únicamente a los datos pertinentes y en el formato que necesite.
+  \item Emplear un \textbf{catálogo o diccionario de datos} centralizado para almacenar la descripción (esquema) de la base de datos.
+\end{enumerate}
+
+Para alcanzar estos objetivos, la arquitectura divide la descripción del sistema en tres niveles de abstracción:
+
+\begin{itemize}
+  \item \textbf{Nivel interno (esquema interno):} describe la estructura física de almacenamiento de la base de datos en disco, incluyendo registros físicos, rutas de acceso, índices y organizaciones de archivos.
+  \item \textbf{Nivel conceptual (esquema conceptual):} describe la estructura completa y global de la base de datos para toda la comunidad de usuarios. Especifica entidades, atributos, relaciones, operaciones y restricciones de integridad, ocultando por completo los detalles físicos de almacenamiento.
+  \item \textbf{Nivel externo (vistas de usuario):} constituye el nivel más cercano a los usuarios finales y aplicaciones. Cada vista externa describe únicamente la porción de la base de datos que interesa a un grupo determinado de usuarios, ocultando el resto y pudiendo presentar datos derivados o renombrados.
+\end{itemize}
+
+\begin{definicion}[Esquema e instancia]
+En un sistema de bases de datos conviene distinguir entre su definición estructural y su contenido concreto:
+\begin{itemize}
+  \item \textbf{Esquema:} es la descripción intensional de la estructura de la base de datos (es decir, \emph{cómo son} los datos). Suele variar con poca frecuencia.
+  \item \textbf{Instancia (o estado de la base de datos):} es el conjunto de datos almacenados en la base de datos en un momento determinado (es decir, \emph{qué contiene} en ese instante), que cambia continuamente con las operaciones de inserción, borrado y modificación.
+\end{itemize}
+\end{definicion}
+
+La Figura~\ref{fig:t2_ansi_sparc} representa gráficamente la arquitectura ANSI-SPARC de tres niveles, desde las vistas individuales de los usuarios hasta la organización física en la base de datos.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}[node distance=1.1cm and 1.1cm]
+    % Nodos del nivel externo
+    \node[arq caja] (v1) {Vista 1};
+    \node[arq caja, right=1.0cm of v1] (v2) {Vista 2};
+    \node[right=0.45cm of v2] (dots) {$\cdots$};
+    \node[arq caja, right=0.45cm of dots] (vn) {Vista $n$};
+
+    % Etiquetas de usuario sobre las vistas
+    \node[arq subcaja, above=0.25cm of v1] (u1) {Usuario 1};
+    \node[arq subcaja, above=0.25cm of v2] (u2) {Usuario 2};
+    \node[arq subcaja, above=0.25cm of vn] (un) {Usuario $n$};
+
+    % Nivel conceptual e interno
+    \node[arq caja, below=1.2cm of v2] (conc) {Esquema conceptual};
+    \node[arq caja, below=1.1cm of conc] (int)  {Esquema interno};
+    \node[arq caja, below=1.1cm of int]  (bd)   {Base de datos};
+
+    % Etiquetas de niveles a la izquierda
+    \node[arq subcaja, left=1.4cm of v1, align=right] (lbl_ext) {Nivel externo};
+    \node[arq subcaja, align=right] at (lbl_ext |- conc) (lbl_conc) {Nivel conceptual};
+    \node[arq subcaja, align=right] at (lbl_ext |- int)  (lbl_int)  {Nivel interno};
+    \node[arq subcaja, align=right] at (lbl_ext |- bd)   (lbl_fis)  {Organización física\\de los datos};
+
+    % Conexiones entre niveles
+    \draw[arq flecha, -] (v1.south) -- (conc.north west);
+    \draw[arq flecha, -] (v2.south) -- (conc.north);
+    \draw[arq flecha, -] (vn.south) -- (conc.north east);
+    \draw[arq flecha, -] (conc.south) -- (int.north);
+    \draw[arq flecha, -] (int.south) -- (bd.north);
+  \end{diagramatikz}
+  \caption{Arquitectura ANSI-SPARC en tres niveles (basada en~\cite{Connolly05}).}
+  \label{fig:t2_ansi_sparc}
+\end{figure}
+
+Los ejemplos de la inmobiliaria DreamHome y de la Universidad ilustran de manera concreta cómo se proyecta una misma realidad en los tres niveles de abstracción.
+
+\begin{ejemplo}[Tres niveles de abstracción en DreamHome]
+Para la entidad \ent{Inmueble} de la agencia DreamHome se distinguen las siguientes representaciones por nivel:
+\begin{itemize}
+  \item \textbf{Vista externa 1 (Ventas):} incluye los atributos necesarios para mostrar y gestionar propiedades con los clientes:
+  \esqrel{INMUEBLE}{nro\_inmueble, calle, ciudad, código\_postal, tipo, piezas, renta, nro\_propietario}.
+  \item \textbf{Vista externa 2 (Contrato):} omite atributos descriptivos comerciales como el tipo o el número de piezas, conservando únicamente los relevantes para formalizar el alquiler:
+  \esqrel{INMUEBLE}{nro\_inmueble, calle, ciudad, código\_postal, renta, nro\_propietario}.
+  \item \textbf{Nivel conceptual:} recoge la definición completa y unificada de la entidad, incorporando además atributos administrativos globales como el número de catastro:
+  \esqrel{INMUEBLE}{nro\_inmueble, calle, ciudad, código\_postal, tipo, piezas, renta, nro\_propietario, nro\_catastro}.
+  \item \textbf{Nivel físico:} especifica la representación en estructuras de almacenamiento de bajo nivel, por ejemplo mediante registros tipados:
+  \texttt{Struct INMUEBLE \{ Int nro\_inmueble; Char calle[100]; \dots \}}.
+\end{itemize}
+\end{ejemplo}
+
+\begin{ejemplo}[Tres niveles de abstracción en la Universidad]
+En el dominio universitario, distintos colectivos de usuarios acceden a vistas adaptadas sobre un mismo esquema conceptual y físico:
+\begin{itemize}
+  \item \textbf{Vistas externas:}
+  \begin{itemize}
+    \item \emph{Vista externa 1 (Matrícula):} trabaja con \esqrel{ALUMNOS}{Nombre, DNI, Edad} y \esqrel{MATRICULAS\_ALUMNOS}{DNI\_alumno, Código\_asignatura, Créditos, Plan\_estudios}. Obsérvese que \attr{Edad} puede obtenerse como valor derivado a partir de la fecha de nacimiento.
+    \item \emph{Vista externa 2 (Estudios):} consulta \esqrel{ASIGNATURA}{código, nombre, Créditos, Plan} y \esqrel{PLAN\_ESTUDIOS}{Código\_plan, Nombre, Año}.
+    \item \emph{Vista externa 3 (Asignación docente):} emplea \esqrel{PROFESOR}{Nombre, DNI, Puesto} y \esqrel{DOCENCIA}{DNI\_profesor, Código\_asignatura, Créditos, Plan\_estudios}.
+  \end{itemize}
+  \item \textbf{Nivel conceptual:} integra todas las entidades y relaciones del dominio: \esqrel{ALUMNOS}{Nombre, DNI, Fnac}, \esqrel{ASIGNATURA}{código, nombre, Créditos, Plan}, \esqrel{ESTUDIOS}{Código\_plan, Nombre, Año}, \esqrel{PROFESOR}{Nombre, DNI, Puesto}, junto con las relaciones \rel{Matrícula}, \rel{Docencia} y \rel{Plan\_estudios}.
+  \item \textbf{Nivel físico:} define las estructuras concretas de almacenamiento (\texttt{Struct \{ \dots \}}) para cada archivo o índice subyacente.
+\end{itemize}
+\end{ejemplo}
+
+La principal consecuencia arquitectónica de esta separación en tres niveles es la \textbf{independencia de datos}: la capacidad para modificar el esquema en un nivel del sistema de base de datos sin tener que modificar el esquema del nivel inmediatamente superior (ni, por extensión, los programas de aplicación que se apoyan en él)~\cite{Connolly05}. Se distinguen dos modalidades:
+
+\begin{itemize}
+  \item \textbf{Independencia lógica de los datos:} capacidad de modificar el esquema conceptual (por ejemplo, añadir nuevos atributos o entidades, o reorganizar relaciones) sin alterar los esquemas externos ni los programas de aplicación existentes.
+  \item \textbf{Independencia física de los datos:} capacidad de modificar el esquema interno (por ejemplo, cambiar la organización de los ficheros en disco, añadir o eliminar índices, o cambiar dispositivos de almacenamiento) sin alterar el esquema conceptual.
+\end{itemize}
+
+\begin{aviso}[Diagrama pendiente de revisión]
+La diapositiva 31 del material de clase (\emph{Independencia de los datos y la arquitectura ANSI-SPARC en tres niveles}, basada en~\cite{Connolly05}) incluye una figura esquemática sobre las correspondencias entre niveles y dónde actúa cada tipo de independencia. Al no disponerse de la captura visual de dicha diapositiva, no se incluye su diagrama para no inventar elementos gráficos no verificados.
+\end{aviso}
+
+\section{Modelos de datos}
+
+La arquitectura en tres niveles se apoya en el concepto de modelo de datos para expresar cada esquema con el grado de abstracción adecuado.
+
+\begin{definicion}[Modelo de datos]
+Un \textbf{modelo de datos} es un conjunto de herramientas conceptuales (notaciones, estructuras, operaciones y reglas) destinadas a describir los datos, las relaciones entre ellos, su semántica y las restricciones de consistencia que deben satisfacer.
+\end{definicion}
+
+Según los conceptos que ofrecen para describir la estructura de la base de datos, los modelos de datos se clasifican principalmente en dos categorías:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Clasificación de los modelos de datos según su nivel de abstracción.}
+  \label{tab:t2_modelos_datos}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.24\textwidth} X @{}}
+    \toprule
+    Tipo de modelo & Características y propósito \\
+    \midrule
+    Modelos conceptuales & Describen la semántica de un entorno o minimundo mediante conceptos de alto nivel próximos a la percepción humana, como el modelo Entidad-Relación (E/R). Son elaborados habitualmente por arquitectos de información con independencia de la tecnología de implementación. \\
+    \addlinespace
+    Modelos lógicos & Representan esa misma semántica adaptada a las estructuras propias de la tecnología o paradigma de SGBD empleado: tablas (modelo relacional), clases, nodos, grafos, claves, etc. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Lenguajes de bases de datos}
+
+Para definir la estructura de una base de datos en sus distintos niveles y operar posteriormente sobre su contenido, los SGBD proporcionan lenguajes específicos~\cite{Connolly05,Silberschatz06}:
+
+\begin{itemize}
+  \item \textbf{Lenguaje de Definición de Datos (DDL, \emph{Data Definition Language}):} permite al diseñador o administrador especificar los esquemas, crear tablas, definir tipos de datos y declarar restricciones de integridad. El SGBD compila las sentencias DDL y almacena las definiciones resultantes en el diccionario de datos.
+  \item \textbf{Lenguaje de Manipulación de Datos (DML, \emph{Data Manipulation Language}):} permite a usuarios y aplicaciones consultar, insertar, modificar y eliminar los datos almacenados en la base de datos.
+\end{itemize}
+
+En el estándar SQL, ambos sublenguajes se integran en una sintaxis declarativa común, como ilustran los siguientes ejemplos básicos:
+
+\begin{sqlcode}[caption={Ejemplos de sentencias DDL y DML en SQL}]
+-- DDL: definición de la estructura de una tabla
+CREATE TABLE cuenta (
+    numero_cuenta CHAR(10),
+    saldo         INTEGER
+);
+
+-- DML: consulta de datos sobre la tabla cliente
+SELECT cliente.nombre_cliente
+FROM   cliente
+WHERE  cliente.id_cliente = '34543432';
+\end{sqlcode}
+
+\section{El Sistema Gestor de Bases de Datos y sus funciones}
+
+\begin{definicion}[Sistema Gestor de Bases de Datos (SGBD)]
+Un \textbf{Sistema Gestor de Bases de Datos (SGBD)} es un paquete de software generalizado diseñado para implementar, gestionar y mantener una base de datos informatizada. Su \textbf{propósito principal} consiste en proporcionar a los usuarios una visión abstracta de los datos, ocultando los detalles internos de almacenamiento y mantenimiento.
+\end{definicion}
+
+Para cumplir este cometido de forma fiable en entornos multiusuario, un SGBD desempeña las siguientes funciones esenciales:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Funciones principales de un Sistema Gestor de Bases de Datos.}
+  \label{tab:t2_funciones_sgbd}
+  \begin{tabularx}{\textwidth}{@{} >{\bfseries}p{0.32\textwidth} X @{}}
+    \toprule
+    Función & Descripción \\
+    \midrule
+    Gestión de los datos almacenados & Organiza el almacenamiento físico, el acceso y la actualización eficiente de los datos en disco y memoria. \\
+    \addlinespace
+    Compilación de definiciones de datos & Traduce las sentencias DDL y registra la estructura de la base de datos en el catálogo o diccionario de datos. \\
+    \addlinespace
+    Compilación y ejecución de consultas & Analiza, optimiza y ejecuta las peticiones DML formuladas por los usuarios o aplicaciones. \\
+    \addlinespace
+    Carga de ficheros existentes & Facilita la importación e incorporación inicial de ficheros de datos previos hacia la base de datos. \\
+    \addlinespace
+    Copias de seguridad (\emph{backup}) & Permite respaldar periódicamente el contenido y los registros para prevenir pérdidas de información. \\
+    \addlinespace
+    Reorganización de ficheros & Reestructura periódicamente las organizaciones físicas e índices para conservar un rendimiento óptimo. \\
+    \addlinespace
+    Control del rendimiento & Supervisa y ajusta los tiempos de respuesta y el consumo de recursos durante la ejecución de cargas de trabajo. \\
+    \addlinespace
+    Control de autorización e integridad & Verifica los permisos de acceso de cada usuario y garantiza el cumplimiento de las reglas de integridad declaradas. \\
+    \addlinespace
+    Control de transacciones & Coordina el acceso concurrente y asegura las propiedades ACID mediante mecanismos de recuperación y bloqueo. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Componentes de un Sistema Gestor de Bases de Datos}
+
+Las funciones descritas en la sección anterior se articulan internamente mediante distintos módulos cooperantes dentro de la arquitectura del SGBD (procesador de consultas, gestor de almacenamiento, gestor de transacciones, compilador DDL y gestión del diccionario de datos, entre otros según cada diseño concreto~\cite{Connolly05}).
+
+\begin{aviso}[Diagrama pendiente de revisión]
+La diapositiva 36 del tema (\emph{Componentes de un SGBD}, basada en~\cite{Connolly05}) presenta un diagrama de bloques con la arquitectura interna de módulos de un SGBD. Dado que dicho diagrama no forma parte de las imágenes disponibles en el material extraído, se omite su reconstrucción gráfica para no incorporar bloques o conexiones no contrastados con la transparencia original.
+\end{aviso}

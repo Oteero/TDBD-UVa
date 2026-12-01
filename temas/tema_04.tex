@@ -1,0 +1,677 @@
+\chapter{Modelos conceptuales: Entidad-Relación y Diagramas UML}
+
+\section{Introducción al modelado conceptual}
+
+El diseño de una base de datos comienza por comprender con precisión qué información necesita almacenar una organización y qué reglas de negocio rigen dichos datos, sin preocuparse todavía por el sistema gestor de bases de datos (SGBD) concreto ni por los detalles físicos de almacenamiento. Para abordar esta primera fase se emplean los \textbf{modelos de datos conceptuales}, que proporcionan herramientas de alto nivel de abstracción próximas al lenguaje del dominio del problema \cite{Connolly05,Elmasri02}.
+
+\begin{definicion}[Modelo conceptual]
+Un \textbf{modelo conceptual} ofrece un conjunto de constructores gráficos y semánticos para describir la estructura estática de los datos de una organización y sus restricciones de integridad con un alto nivel de abstracción, de forma completamente independiente del SGBD seleccionado y de los detalles de implementación física o rendimiento.
+\end{definicion}
+
+Entre los distintos formalismos existentes, el modelo \textbf{Entidad-Relación (E/R)} ---junto con su extensión para jerarquías de herencia, el modelo \textbf{E/R Extendido (EER)}--- constituye el estándar de facto en el diseño conceptual de bases de datos, complementado habitualmente con los \textbf{diagramas de clases de UML} (\textit{Unified Modeling Language}) en entornos orientados a objetos \cite{Connolly05,Silberschatz06}.
+
+\subsection{Metodología del diseño conceptual}
+
+El proceso de construcción de un esquema conceptual a partir de una especificación de requisitos sigue una secuencia iterativa de etapas bien definidas:
+
+\begin{enumerate}
+  \item \textbf{Identificar los tipos de entidades:} detectar los conceptos principales del dominio sobre los que se requiere almacenar información.
+  \item \textbf{Identificar los tipos de relaciones:} determinar las asociaciones significativas que existen entre los tipos de entidad.
+  \item \textbf{Identificar y asociar atributos:} asignar las propiedades relevantes tanto a los tipos de entidad como a los tipos de relación que las requieran.
+  \item \textbf{Decidir el dominio de los atributos:} acotar el conjunto de valores válidos y el tipo semántico de cada propiedad.
+  \item \textbf{Decidir los identificadores de las entidades:} elegir qué atributo o conjunto minimal de atributos distingue unívocamente a cada entidad dentro de su conjunto.
+  \item \textbf{Introducir elementos del modelo E/R extendido:} analizar la presencia de relaciones de especialización y generalización (subconjuntos y herencia) cuando aporten claridad semántica.
+  \item \textbf{Comprobar el diseño:} auditar el diagrama para detectar redundancias, ciclos innecesarios, identificadores ausentes o errores de clasificación entre entidad, atributo y relación.
+  \item \textbf{Validar el diseño sobre las transacciones de usuario:} verificar que todas las consultas y operaciones previstas pueden resolverse navegando por el esquema conceptual.
+  \item \textbf{Revisar el diseño con los usuarios:} contrastar el modelo resultante con los expertos del dominio para asegurar su fidelidad.
+  \item \textbf{(Opcional) Fusionar los distintos esquemas:} integrar en un esquema conceptual global las diferentes vistas locales si el proyecto se descompuso por áreas funcionales.
+\end{enumerate}
+
+\subsection{Casos de estudio de referencia}
+
+A lo largo de este capítulo utilizaremos como hilo conductor el ejemplo de la \textbf{base de datos de la Universidad}, complementado puntualmente con ejercicios de dominio como el caso \textbf{Vino} y referencias al entorno empresarial \textbf{DreamHome} \cite{Connolly05}.
+
+\begin{ejemplo}[Requisitos de la base de datos de la Universidad]
+Se pretende almacenar la información necesaria en una universidad sobre los alumnos, las asignaturas que cursan, los profesores que las imparten y el plan de estudios en el que se integran las asignaturas y se matriculan los alumnos. Concretamente, el sistema debe permitir obtener:
+\begin{itemize}
+  \item Nombre, dirección y edad de los alumnos, asignaturas que cursan, plan de estudios que siguen y profesores que les imparten clase en cada asignatura.
+  \item Código, nombre y número de créditos de cada asignatura, profesores que la imparten, plan de estudios al que pertenece y alumnos matriculados en ella.
+  \item Código, nombre y año (fecha de publicación) de cada plan de estudios, junto con las asignaturas que lo componen.
+  \item Nombre y puesto (departamento) de cada profesor, asignaturas que imparte y alumnos a los que da clase.
+\end{itemize}
+\end{ejemplo}
+
+\section{Constructores básicos del modelo Entidad-Relación}
+
+\subsection{Entidades y tipos de entidad}
+
+En el modelo E/R, la realidad se representa mediante objetos conceptuales diferenciables y agrupables por su naturaleza común \cite{Elmasri02,Silberschatz06}:
+
+\begin{definicion}[Entidad y tipo de entidad]
+Una \textbf{entidad} es cualquier objeto o «cosa» del mundo real, tangible (una persona, un libro, un inmueble) o intangible (una asignatura, un plan de estudios, un préstamo), sobre la cual es necesario almacenar información en la base de datos y que posee existencia propia e identificable.
+
+Un \textbf{tipo de entidad} (o conjunto de entidades) agrupa a todas las entidades que comparten las mismas propiedades estructurales y semánticas.
+\end{definicion}
+
+Para reconocer los tipos de entidad a partir de una especificación textual conviene localizar los \textbf{sustantivos} clave del dominio y redactar descripciones detalladas en lenguaje natural. Esta práctica permite precisar qué significa exactamente cada concepto para la organización antes de fijar el diagrama.
+
+En el ejemplo de la Universidad, el análisis de los requisitos conduce a cuatro tipos de entidad iniciales cuyas descripciones en lenguaje natural se resumen a continuación:
+\begin{itemize}
+  \item \textbf{Alumnos:} personas que estudian en la universidad. Para cada alumno interesa conocer su NIA, nombre, DNI, fecha de nacimiento, teléfono de contacto y dirección. Cada alumno recibe un NIA único al ingresar y se matricula en asignaturas.
+  \item \textbf{Asignaturas:} materias que se enseñan en la universidad. Cada una se caracteriza por su código, nombre y número de créditos. En una asignatura pueden matricularse varios alumnos o ninguno, y cada asignatura cuenta con al menos un docente que la imparte.
+  \item \textbf{Planes de estudio:} agrupaciones organizadas de asignaturas que conducen a la obtención de un título académico. Cada plan posee un nombre acorde al título, un código único y una fecha correspondiente al BOE en que fue publicado.
+  \item \textbf{Profesores:} personas encargadas de la docencia. De cada profesor interesa su número de empleado, nombre, número de la Seguridad Social (NSS) y departamento en el que trabaja. Un profesor puede impartir varias asignaturas, aunque existen profesores ---como los eméritos--- que no imparten ninguna.
+\end{itemize}
+
+Estas definiciones suelen documentarse en un diccionario de datos conceptual como el recogido en el Cuadro~\ref{tab:diccionario-universidad}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Diccionario de tipos de entidad para la base de datos de la Universidad.}
+  \label{tab:diccionario-universidad}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Entidad} & \textbf{Descripción breve} & \textbf{Alias} & \textbf{Descripción larga (síntesis)} \\
+    \midrule
+    \ent{ALUMNO} & Alumnos de la universidad & \textit{Estudiante} & Personas que estudian en la universidad; se registra NIA, nombre, DNI, fecha de nacimiento, teléfono y dirección. \\
+    \ent{ASIGNATURA} & Materias ofertadas & \textit{Materia} & Materias que se enseñan; se caracterizan por código, nombre y créditos. \\
+    \ent{PLAN\_ESTUDIOS} & Carreras o titulaciones & \textit{Titulación, Carrera, Estudio} & Agrupaciones de asignaturas conducentes a un título; tienen código, nombre y fecha de BOE. \\
+    \ent{PROFESOR} & Docentes de la universidad & \textit{Docente} & Personas dedicadas a la docencia; interesa número de empleado, NSS, nombre y departamento. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Atributos, dominios e identificadores}
+
+Cada tipo de entidad se describe mediante sus propiedades relevantes, denominadas \textbf{atributos}. Todo atributo toma sus valores de un \textbf{dominio}, definido como el conjunto de valores permitidos y con significado válido para esa propiedad (por ejemplo, enteros positivos para \attr{creditos} o fechas válidas para \attr{fnac}).
+
+Atendiendo a su estructura interna y cardinalidad de valores, la literatura clásica distingue varias categorías de atributos \cite{Connolly05,Elmasri02}:
+
+\begin{itemize}
+  \item \textbf{Atributos simples frente a compuestos:} un atributo \emph{simple} (o atómico) es indivisible en componentes con significado propio (como \attr{DNI} o \attr{creditos}), mientras que un atributo \emph{compuesto} puede subdividirse en partes independientes (por ejemplo, \attr{direccion} descompuesta en calle, número, código postal y localidad, o \attr{nombre} en nombre de pila y apellidos en el caso \textit{DreamHome} \cite{Connolly05}).
+  \item \textbf{Atributos monovaluados frente a multivaluados:} un atributo \emph{monovaluado} admite a lo sumo un único valor para cada instancia de entidad (como \attr{fnac}), mientras que un atributo \emph{multivaluado} puede almacenar varios valores simultáneamente para una misma entidad (por ejemplo, varios números de \attr{telefono} de un alumno o los distintos teléfonos de una sucursal en \textit{DreamHome} \cite{Connolly05}).
+  \item \textbf{Atributos almacenados frente a derivados:} un atributo \emph{derivado} no necesita almacenarse explícitamente porque su valor puede calcularse en cualquier momento a partir de otro atributo almacenado o de datos relacionados. En la Universidad, los requisitos mencionan la \attr{edad} de los alumnos; al disponer de la fecha de nacimiento (\attr{fnac}), la \attr{edad} es un atributo derivado que evita inconsistencias con el paso del tiempo.
+\end{itemize}
+
+Para distinguir individualmente cada ocurrencia dentro de un tipo de entidad es imprescindible definir un \textbf{identificador}.
+
+\begin{definicion}[Identificador]
+Un \textbf{identificador} de un tipo de entidad es un atributo ---o conjunto minimal de atributos--- cuyo valor no puede repetirse en dos entidades distintas del mismo conjunto, permitiendo así identificar unívocamente cada instancia.
+\end{definicion}
+
+En un tipo de entidad pueden existir varios atributos candidatos a identificador (por ejemplo, \attr{NIA} y \attr{DNI} en \ent{ALUMNO}, o \attr{nro\_emp} y \attr{NSS} en \ent{PROFESOR}); de entre ellos se selecciona uno como identificador principal. La Figura~\ref{fig:er-atributos-alumno} muestra la notación E/R clásica de Chen para los distintos tipos de atributo sobre \ent{ALUMNO}, y el Cuadro~\ref{tab:atributos-universidad} resume los atributos e identificadores iniciales de las entidades universitarias.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (ALU) {\ent{ALUMNO}};
+    \node[atributo clave, above left=1.1cm and 1.2cm of ALU] (NIA) {\pk{NIA}};
+    \node[atributo, above=1.3cm of ALU] (DNI) {\attr{DNI}};
+    \node[atributo, above right=1.1cm and 1.2cm of ALU] (NOM) {\attr{nombre}};
+    \node[atributo, left=1.8cm of ALU] (DIR) {\attr{direccion}};
+    \node[atributo, below left=1.1cm and 1.2cm of ALU] (FNAC) {\attr{fnac}};
+    \node[atributo derivado, below=1.3cm of ALU] (EDAD) {\attr{edad}};
+    \node[atributo multivaluado, right=1.8cm of ALU] (TFNO) {\attr{telefono}};
+
+    \draw[linea er] (ALU) -- (NIA);
+    \draw[linea er] (ALU) -- (DNI);
+    \draw[linea er] (ALU) -- (NOM);
+    \draw[linea er] (ALU) -- (DIR);
+    \draw[linea er] (ALU) -- (FNAC);
+    \draw[linea er] (ALU) -- (EDAD);
+    \draw[linea er] (ALU) -- (TFNO);
+  \end{diagramatikz}
+  \caption{Representación E/R de atributos clave, simples, multivaluados (\attr{telefono}) y derivados (\attr{edad}) en \ent{ALUMNO}.}
+  \label{fig:er-atributos-alumno}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Atributos e identificadores principales de los tipos de entidad de la Universidad.}
+  \label{tab:atributos-universidad}
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    \textbf{Tipo de entidad} & \textbf{Atributos asociados} & \textbf{Identificador} \\
+    \midrule
+    \ent{ALUMNO} & \attr{NIA}, \attr{DNI}, \attr{nombre}, \attr{direccion}, \attr{fnac}, \attr{telefono} & \pk{NIA} \\
+    \ent{ASIGNATURA} & \attr{codigo}, \attr{nombre}, \attr{creditos} & \pk{codigo} \\
+    \ent{PLAN\_ESTUDIOS} & \attr{codigo}, \attr{nombre}, \attr{fecha} & \pk{codigo} \\
+    \ent{PROFESOR} & \attr{nro\_emp}, \attr{NSS}, \attr{nombre}, \attr{departamento} & \pk{nro\_emp} (alt.: \attr{NSS}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Entidades fuertes y entidades débiles}
+
+No todos los tipos de entidad poseen suficientes atributos propios para identificarse de forma autónoma. Esta distinción da lugar a dos categorías estructurales \cite{Elmasri02,Silberschatz06}:
+
+\begin{definicion}[Entidad fuerte y entidad débil]
+Una \textbf{entidad fuerte} (o regular) es aquella cuyo identificador se forma exclusivamente con sus propios atributos, por lo que su existencia no depende de otra entidad.
+
+Una \textbf{entidad débil} es aquella cuya existencia en la base de datos depende de otra entidad fuerte (denominada entidad propietaria o dominante), de modo que su identificador se forma componiendo el identificador de la entidad fuerte con un atributo propio llamado \textbf{discriminante} (o clave parcial), que distingue entre sí las distintas entidades débiles asociadas a una misma entidad fuerte.
+\end{definicion}
+
+En el caso de la Universidad, si ampliamos los requisitos para incorporar la planificación de los \textbf{exámenes} publicados en las guías docentes ---donde cada asignatura tiene convocatorias anuales (ordinaria, extraordinaria) con su fecha de realización--- observamos que una convocatoria o una fecha aislada no identifica un examen por sí sola, ya que distintas asignaturas celebran convocatorias ordinarias o coinciden en fecha. Para designar unívocamente cada examen es necesario indicar la \ent{ASIGNATURA} a la que pertenece (vía su \attr{codigo}) junto con el discriminante (\attr{fecha} o \attr{convocatoria}). Por tanto, \ent{EXAMEN} es una \textbf{entidad débil} de \ent{ASIGNATURA}, tal como ilustra la Figura~\ref{fig:er-entidad-debil}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (ASIG) {\ent{ASIGNATURA}};
+    \node[relacion debil, right=2.0cm of ASIG] (DEB) {debil\_de};
+    \node[entidad debil, right=2.0cm of DEB] (EX) {\ent{EXAMEN}};
+
+    \node[atributo clave, above=1.0cm of ASIG] (COD) {\pk{codigo}};
+    \node[atributo, below left=0.9cm and 0.4cm of ASIG] (NOM) {\attr{nombre}};
+    \node[atributo, below right=0.9cm and 0.4cm of ASIG] (CRED) {\attr{creditos}};
+
+    \node[atributo, above left=0.9cm and 0.3cm of EX] (CONV) {\attr{convocatoria}};
+    \node[atributo, above right=0.9cm and 0.3cm of EX] (FEC) {\underline{\attr{fecha}}};
+
+    \draw[linea er] (ASIG) -- (COD);
+    \draw[linea er] (ASIG) -- (NOM);
+    \draw[linea er] (ASIG) -- (CRED);
+    \draw[linea er] (EX) -- (CONV);
+    \draw[linea er] (EX) -- (FEC);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, above] {(0,N)} (DEB);
+    \draw[linea er] (DEB) -- node[cardinalidad, above] {(1,1)} (EX);
+  \end{diagramatikz}
+  \caption{Modelado de \ent{EXAMEN} como entidad débil dependiente de \ent{ASIGNATURA} mediante la relación identificadora \texttt{debil\_de} (con discriminante \attr{fecha} o \attr{convocatoria}).}
+  \label{fig:er-entidad-debil}
+\end{figure}
+
+\section{Relaciones, grado, cardinalidad y participación}
+
+\subsection{Tipos de relación, atributos y grado}
+
+Mientras los sustantivos suelen corresponder a entidades, los \textbf{verbos} y asociaciones de acción entre entidades se modelan mediante relaciones.
+
+\begin{definicion}[Relación, tipo de relación y grado]
+Una \textbf{relación} es una asociación o conexión significativa entre entidades concretas. Un \textbf{tipo de relación} representa el conjunto de relaciones similares que vinculan determinados tipos de entidad.
+
+El \textbf{grado} de un tipo de relación es el número de tipos de entidad que participan en él.
+\end{definicion}
+
+Según su grado, las relaciones pueden ser:
+\begin{itemize}
+  \item \textbf{Unarias o reflexivas (grado 1):} un tipo de entidad se relaciona consigo mismo desempeñando papeles distintos. Ejemplos clásicos son un empleado que dirige a otro empleado (\ent{EMPLEADO}--\texttt{dirige}--\ent{EMPLEADO}) o un libro que cita o referencia a otro libro (\ent{LIBRO}--\texttt{referencia}--\ent{LIBRO}), como se muestra en la Figura~\ref{fig:er-reflexiva}.
+  \item \textbf{Binarias (grado 2):} vinculan dos tipos de entidad. Son las más frecuentes, como «los alumnos \texttt{cursan} asignaturas» o «los profesores \texttt{imparten} asignaturas».
+  \item \textbf{Ternarias o de grado $N$ ($N \ge 3$):} asocian simultáneamente tres o más tipos de entidad cuando el vínculo no puede descomponerse en relaciones binarias sin pérdida de semántica (por ejemplo, la relación ternaria \texttt{libro\_texto} que vincula a un \ent{ALUMNO}, una \ent{ASIGNATURA} y un \ent{LIBRO\_RECOMENDADO}).
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (EMP) {\ent{EMPLEADO}};
+    \node[relacion, right=2.4cm of EMP] (DIR) {dirige};
+    \draw[linea er] (EMP.north east) to[out=25,in=135] node[cardinalidad, above] {jefe (0,N)} (DIR.north);
+    \draw[linea er] (EMP.south east) to[out=-25,in=-135] node[cardinalidad, below] {subordinado (0,1)} (DIR.south);
+  \end{diagramatikz}
+  \caption{Relación unaria o reflexiva \texttt{dirige} sobre el tipo de entidad \ent{EMPLEADO}, especificando los papeles de cada extremo.}
+  \label{fig:er-reflexiva}
+\end{figure}
+
+Un tipo de relación puede poseer sus propios \textbf{atributos} cuando la propiedad describe el hecho de la asociación y no pertenece a ninguna de las entidades por separado. En la Universidad, si un alumno cursa una asignatura, propiedades como el \attr{curso} académico, la \attr{convocatoria} y la \attr{calificacion} obtenida son atributos de la relación \texttt{cursar}. En cuanto a la identificación, el \textbf{identificador de un tipo de relación} viene dado por la combinación de los identificadores de los tipos de entidad participantes.
+
+\subsection{Cardinalidad y restricciones de participación}
+
+Para precisar cuántas instancias pueden intervenir en una relación se utilizan dos cotas complementarias para cada tipo de entidad $E$ participante en un tipo de relación $R$:
+
+\begin{definicion}[Cardinalidad mínima, máxima y participación]
+La \textbf{cardinalidad mínima} $\operatorname{card\_min}(E, R)$ indica el número mínimo de veces que cada entidad de $E$ puede (o debe) participar en $R$.
+\begin{itemize}
+  \item Si $\operatorname{card\_min}(E, R) = 0$, la participación de $E$ es \textbf{opcional}: pueden existir entidades de $E$ que no participen en ninguna instancia de $R$.
+  \item Si $\operatorname{card\_min}(E, R) \ge 1$ (habitualmente $1$), la participación de $E$ es \textbf{obligatoria} (total): toda entidad de $E$ debe estar asociada al menos una vez mediante $R$.
+\end{itemize}
+La \textbf{cardinalidad máxima} $\operatorname{card\_max}(E, R)$ indica el número máximo de veces que una entidad de $E$ puede participar en $R$ (habitualmente $1$ o $N$, que denota múltiples participaciones sin cota superior fija).
+\end{definicion}
+
+Atendiendo a la cardinalidad máxima en ambos extremos de una relación binaria entre dos conjuntos $A$ y $B$, se distinguen cuatro tipos de correspondencia: \textbf{uno a uno} (1:1), \textbf{varios a uno} ($N$:1), \textbf{uno a varios} (1:$N$) y \textbf{varios a varios} ($N$:$M$). Las Figuras~\ref{fig:cardinalidades-1} y \ref{fig:cardinalidades-2} reproducen los esquemas de correspondencia entre conjuntos presentados en el curso \cite{Silberschatz06}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    % Panel (a): UNO A UNO
+    \draw[thick] (-0.2,0) ellipse (0.75cm and 2.1cm);
+    \draw[thick] (2.4,0) ellipse (0.75cm and 2.1cm);
+    \node at (-0.2, 2.45) {$A$};
+    \node at (2.4, 2.45) {$B$};
+    \foreach \i/\y in {1/1.2, 2/0.4, 3/-0.4, 4/-1.2} {
+      \node[draw, fill=white, minimum size=0.45cm] (a\i) at (-0.2,\y) {$a_\i$};
+      \node[draw, fill=white, minimum size=0.45cm] (b\i) at (2.4,\y) {$b_\i$};
+      \draw[thick] (a\i) -- (b\i);
+    }
+    \node at (1.1, -2.55) {(a) Uno a uno};
+
+    % Panel (b): VARIOS A UNO (según diapositiva: cada b con <=1 a, cada a con varios b)
+    \begin{scope}[xshift=6.2cm]
+      \draw[thick] (-0.2,0) ellipse (0.75cm and 2.1cm);
+      \draw[thick] (2.4,0) ellipse (0.75cm and 2.1cm);
+      \node at (-0.2, 2.45) {$A$};
+      \node at (2.4, 2.45) {$B$};
+      \node[draw, fill=white, minimum size=0.45cm] (pa1) at (-0.2, 0.8) {$a_1$};
+      \node[draw, fill=white, minimum size=0.45cm] (pa2) at (-0.2, 0.0) {$a_2$};
+      \node[draw, fill=white, minimum size=0.45cm] (pa3) at (-0.2,-0.8) {$a_3$};
+
+      \node[draw, fill=white, minimum size=0.45cm] (pb1) at (2.4, 1.4) {$b_1$};
+      \node[draw, fill=white, minimum size=0.45cm] (pb2) at (2.4, 0.7) {$b_2$};
+      \node[draw, fill=white, minimum size=0.45cm] (pb3) at (2.4, 0.0) {$b_3$};
+      \node[draw, fill=white, minimum size=0.45cm] (pb4) at (2.4,-0.7) {$b_4$};
+      \node[draw, fill=white, minimum size=0.45cm] (pb5) at (2.4,-1.4) {$b_5$};
+
+      \draw[thick] (pa1.east) to[out=0,in=180] (pb1.west);
+      \draw[thick] (pa1.east) -- (pb2.west);
+      \draw[thick] (pa2.east) -- (pb3.west);
+      \draw[thick] (pa2.east) to[out=0,in=180] (pb4.west);
+      \draw[thick] (pa3.east) to[out=0,in=180] (pb5.west);
+      \node at (1.1, -2.55) {(b) Varios a uno (de $B$ hacia $A$)};
+    \end{scope}
+  \end{diagramatikz}
+  \caption{Correspondencias entre conjuntos $A$ y $B$: (a) uno a uno y (b) varios a uno según la notación gráfica de las transparencias.}
+  \label{fig:cardinalidades-1}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    % Panel (a): UNO A VARIOS (según diapositiva: varios a hacia un b)
+    \draw[thick] (-0.2,0) ellipse (0.75cm and 2.1cm);
+    \draw[thick] (2.4,0) ellipse (0.75cm and 2.1cm);
+    \node at (-0.2, 2.45) {$A$};
+    \node at (2.4, 2.45) {$B$};
+    \node[draw, fill=white, minimum size=0.45cm] (qa1) at (-0.2, 1.4) {$a_1$};
+    \node[draw, fill=white, minimum size=0.45cm] (qa2) at (-0.2, 0.7) {$a_2$};
+    \node[draw, fill=white, minimum size=0.45cm] (qa3) at (-0.2, 0.0) {$a_3$};
+    \node[draw, fill=white, minimum size=0.45cm] (qa4) at (-0.2,-0.7) {$a_4$};
+    \node[draw, fill=white, minimum size=0.45cm] (qa5) at (-0.2,-1.4) {$a_5$};
+
+    \node[draw, fill=white, minimum size=0.45cm] (qb1) at (2.4, 0.8) {$b_1$};
+    \node[draw, fill=white, minimum size=0.45cm] (qb2) at (2.4, 0.0) {$b_2$};
+    \node[draw, fill=white, minimum size=0.45cm] (qb3) at (2.4,-0.8) {$b_3$};
+
+    \draw[thick] (qa1.east) to[out=0,in=180] (qb1.west);
+    \draw[thick] (qa2.east) -- (qb1.west);
+    \draw[thick] (qa3.east) -- (qb2.west);
+    \draw[thick] (qa4.east) -- (qb3.west);
+    \draw[thick] (qa5.east) to[out=0,in=180] (qb3.west);
+    \node at (1.1, -2.55) {(a) Uno a varios (de $B$ hacia $A$)};
+
+    % Panel (b): VARIOS A VARIOS
+    \begin{scope}[xshift=6.2cm]
+      \draw[thick] (-0.2,0) ellipse (0.75cm and 2.1cm);
+      \draw[thick] (2.4,0) ellipse (0.75cm and 2.1cm);
+      \node at (-0.2, 2.45) {$A$};
+      \node at (2.4, 2.45) {$B$};
+      \foreach \i/\y in {1/1.2, 2/0.4, 3/-0.4, 4/-1.2} {
+        \node[draw, fill=white, minimum size=0.45cm] (ra\i) at (-0.2,\y) {$a_\i$};
+        \node[draw, fill=white, minimum size=0.45cm] (rb\i) at (2.4,\y) {$b_\i$};
+      }
+      \draw[thick] (ra1.east) -- (rb1.west);
+      \draw[thick] (ra1.east) to[out=0,in=180] (rb2.west);
+      \draw[thick] (ra2.east) to[out=0,in=180] (rb1.west);
+      \draw[thick] (ra3.east) -- (rb3.west);
+      \draw[thick] (ra3.east) to[out=0,in=180] (rb4.west);
+      \draw[thick] (ra4.east) to[out=0,in=180] (rb3.west);
+      \node at (1.1, -2.55) {(b) Varios a varios};
+    \end{scope}
+  \end{diagramatikz}
+  \caption{Correspondencias entre conjuntos $A$ y $B$: (a) uno a varios y (b) varios a varios según las transparencias del curso.}
+  \label{fig:cardinalidades-2}
+\end{figure}
+
+\begin{nota}[Sentido de lectura en las cardinalidades 1:$N$ y $N$:1]
+Obsérvese que en las Figuras~\ref{fig:cardinalidades-1}(b) y \ref{fig:cardinalidades-2}(a) las etiquetas \emph{varios a uno} y \emph{uno a varios} se leen desde el conjunto $B$ hacia $A$ (en la primera, varios elementos de $B$ se asocian a un elemento de $A$; en la segunda, un elemento de $B$ se asocia a varios elementos de $A$). Si se leen de izquierda a derecha ($A \to B$), la correspondencia se invierte, tal como ocurre en la presentación original de \cite{Silberschatz06}. Para evitar ambigüedades en un diagrama E/R siempre es preferible expresar el par explícito $(\min, \max)$ en cada extremo.
+\end{nota}
+
+Para asignar con rigor las cardinalidades en una relación binaria $R$ entre $E_1$ y $E_2$, basta responder sistemáticamente a las cuatro \textbf{preguntas de cardinalidad}:
+\begin{enumerate}
+  \item \emph{Como mínimo}, ¿cuántas instancias de $E_2$ pueden asociarse a una instancia dada de $E_1$? ($\operatorname{card\_min}(E_1, R)$).
+  \item \emph{Como máximo}, ¿cuántas instancias de $E_2$ pueden asociarse a una instancia dada de $E_1$? ($\operatorname{card\_max}(E_1, R)$).
+  \item \emph{Como mínimo}, ¿cuántas instancias de $E_1$ pueden asociarse a una instancia dada de $E_2$? ($\operatorname{card\_min}(E_2, R)$).
+  \item \emph{Como máximo}, ¿cuántas instancias de $E_1$ pueden asociarse a una instancia dada de $E_2$? ($\operatorname{card\_max}(E_2, R)$).
+\end{enumerate}
+
+Aplicando estas preguntas al dominio de la Universidad se obtienen las participaciones y cardinalidades recogidas en el Cuadro~\ref{tab:relaciones-universidad}: un alumno cursa al menos 1 asignatura y como máximo $N$, mientras que una asignatura puede tener de $0$ a $N$ alumnos; toda asignatura forma parte de al menos 1 plan de estudios (y potencialmente varios, si es compartida) y cada plan agrupa de $1$ a $N$ asignaturas; finalmente, cada asignatura es impartida por al menos 1 profesor (`1..*`), mientras un profesor puede impartir de $0$ (caso de los eméritos) a $N$ asignaturas.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Relaciones y cardinalidades en notación E/R para la base de datos de la Universidad.}
+  \label{tab:relaciones-universidad}
+  \begin{tabular}{@{}l c l l c@{}}
+    \toprule
+    \textbf{Entidad 1} & \textbf{Card. ($E_1$)} & \textbf{Relación} & \textbf{Entidad 2} & \textbf{Card. ($E_2$)} \\
+    \midrule
+    \ent{ALUMNO} & \texttt{1..*} & \texttt{cursar} & \ent{ASIGNATURA} & \texttt{0..*} \\
+    \ent{ASIGNATURA} & \texttt{1..*} & \texttt{formar\_parte} & \ent{PLAN\_ESTUDIOS} & \texttt{1..*} \\
+    \ent{ASIGNATURA} & \texttt{1..*} & \texttt{impartir} & \ent{PROFESOR} & \texttt{0..*} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La Figura~\ref{fig:er-universidad-basico} integra entidades, atributos, identificadores y cardinalidades en el diagrama E/R básico (notación de participación en el extremo de cada entidad) de la Universidad, incorporando además la entidad débil \ent{EXAMEN}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (ALU) {\ent{ALUMNO}};
+    \node[relacion, right=2.0cm of ALU] (CUR) {cursar};
+    \node[entidad, right=2.0cm of CUR] (ASIG) {\ent{ASIGNATURA}};
+    \node[relacion, right=2.0cm of ASIG] (IMP) {impartir};
+    \node[entidad, right=2.0cm of IMP] (PROF) {\ent{PROFESOR}};
+
+    \node[relacion, below=1.5cm of ASIG] (FORM) {formar\_parte};
+    \node[entidad, below=1.5cm of FORM] (PLAN) {\ent{PLAN\_ESTUDIOS}};
+
+    \node[relacion debil, above=1.4cm of ASIG] (DEB) {debil\_de};
+    \node[entidad debil, above=1.4cm of DEB] (EX) {\ent{EXAMEN}};
+
+    % Atributos de cursar
+    \node[atributo, above left=0.8cm and 0.2cm of CUR] (ACUR) {\attr{curso}};
+    \node[atributo, above right=0.8cm and 0.2cm of CUR] (ACONV) {\attr{convocatoria}};
+    \node[atributo, below=0.9cm of CUR] (ACAL) {\attr{calificacion}};
+    \draw[linea er] (CUR) -- (ACUR);
+    \draw[linea er] (CUR) -- (ACONV);
+    \draw[linea er] (CUR) -- (ACAL);
+
+    % Enlaces principales (notación DB-MAIN: cardinalidad junto a la entidad que participa)
+    \draw[linea er] (ALU) -- node[cardinalidad, above, near start] {1-N} (CUR);
+    \draw[linea er] (CUR) -- node[cardinalidad, above, near end] {0-N} (ASIG);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, above, near start] {1-N} (IMP);
+    \draw[linea er] (IMP) -- node[cardinalidad, above, near end] {0-N} (PROF);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, right, near start] {1-N} (FORM);
+    \draw[linea er] (FORM) -- node[cardinalidad, right, near end] {1-N} (PLAN);
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, right, near start] {0-N} (DEB);
+    \draw[linea er] (DEB) -- node[cardinalidad, right, near end] {1-1} (EX);
+  \end{diagramatikz}
+  \caption{Diagrama E/R integrado de la Universidad (con cardinalidades en notación \texttt{min-max} de DB-MAIN junto a la entidad participante).}
+  \label{fig:er-universidad-basico}
+\end{figure}
+
+\section{El modelo Entidad-Relación Extendido (EER)}
+
+Cuando el dominio contiene entidades que comparten la mayoría de sus características pero presentan atributos específicos o participan de forma diferenciada en ciertas relaciones, el modelo E/R básico resulta insuficiente para expresar esa distinción con claridad. El modelo \textbf{E/R Extendido (EER)} incorpora los conceptos de \textbf{subconjunto}, \textbf{generalización}, \textbf{especialización} y \textbf{herencia} \cite{Connolly05,Elmasri02}.
+
+\subsection{Generalización, especialización y herencia}
+
+\begin{definicion}[Generalización, especialización y herencia]
+Un \textbf{subconjunto} (o subclase) es un subtipo de un tipo de entidad general (superclase), exactamente en el sentido de la teoría de conjuntos.
+
+\begin{itemize}
+  \item La \textbf{generalización} es un proceso ascendente (\textit{bottom-up}) por el cual se identifican características comunes en varios tipos de entidad diferenciados y se abstrae una entidad general que las agrupa.
+  \item La \textbf{especialización} es un proceso descendente (\textit{top-down}) por el cual un tipo de entidad existente se subdivide en varios subconjuntos especializados que poseen atributos propios o participan en relaciones específicas.
+  \item La \textbf{herencia} garantiza que todo subconjunto hereda automáticamente la totalidad de los atributos y el identificador de su entidad general, además de las relaciones en las que esta participe.
+\end{itemize}
+\end{definicion}
+
+\subsection{Propiedades de cobertura: completitud y disjunción}
+
+Toda jerarquía de especialización o generalización queda caracterizada semánticamente por dos \textbf{propiedades de cobertura} independientes \cite{Connolly05,Elmasri02}:
+
+\begin{enumerate}
+  \item \textbf{Restricción de completitud (total frente a parcial):} responde a la pregunta de si la unión de los subconjuntos cubre por completo a la entidad general. Es \textbf{total} si toda instancia de la superclase pertenece necesariamente a al menos una subclase; es \textbf{parcial} si pueden existir instancias de la superclase que no pertenezcan a ningún subconjunto definido.
+  \item \textbf{Restricción de disjunción (exclusiva frente a superpuesta):} responde a la pregunta de si una misma instancia puede pertenecer a más de un subconjunto simultáneamente. Es \textbf{exclusiva} (o disjunta, denotada con \texttt{d} o \texttt{e}) si cada entidad de la superclase pertenece como máximo a una subclase; es \textbf{superpuesta} (o solapada, denotada con \texttt{o} o \texttt{s}) si una misma entidad puede pertenecer a varios subconjuntos a la vez.
+\end{enumerate}
+
+\subsection{Refinamiento del caso Universidad: profesores eméritos}
+
+En el esquema de la Figura~\ref{fig:er-universidad-basico}, la relación \texttt{impartir} tenía cardinalidad \texttt{0-N} en el lado de \ent{PROFESOR} únicamente porque los profesores eméritos no imparten clase. Sin embargo, esa cardinalidad opcional oculta una regla de negocio importante: \emph{todos los profesores no eméritos imparten al menos una asignatura, mientras que los eméritos no imparten ninguna}.
+
+Especializando \ent{PROFESOR} en dos subconjuntos ---\ent{EMERITO} y \ent{OTRO}--- con cobertura \textbf{total} y \textbf{exclusiva} (todo profesor es emérito o de otro tipo, y nunca ambos a la vez), podemos restringir la relación \texttt{impartir} para que conecte exclusivamente con \ent{OTRO} con cardinalidad obligatoria \texttt{1-N}, como ilustra la Figura~\ref{fig:eer-universidad}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    \node[entidad] (ASIG) {\ent{ASIGNATURA}};
+    \node[relacion, right=2.0cm of ASIG] (IMP) {impartir};
+    \node[entidad, right=2.0cm of IMP] (OTRO) {\ent{OTRO}};
+    \node[jerarquia, above right=1.1cm and 0.6cm of OTRO] (JER) {d};
+    \node[entidad, above=1.1cm of JER] (PROF) {\ent{PROFESOR}};
+    \node[entidad, below right=1.1cm and 0.6cm of JER] (EMER) {\ent{EMERITO}};
+
+    \draw[linea er] (ASIG) -- node[cardinalidad, above, near start] {1-N} (IMP);
+    \draw[linea er] (IMP) -- node[cardinalidad, above, near end] {1-N} (OTRO);
+
+    \draw[linea er, double] (PROF) -- node[right, font=\scriptsize] {(total, exclusiva)} (JER);
+    \draw[linea er] (JER) -- (OTRO);
+    \draw[linea er] (JER) -- (EMER);
+  \end{diagramatikz}
+  \caption{Especialización total y exclusiva de \ent{PROFESOR} en \ent{OTRO} y \ent{EMERITO}: solo \ent{OTRO} participa en \texttt{impartir} con cardinalidad obligatoria \texttt{1-N}.}
+  \label{fig:eer-universidad}
+\end{figure}
+
+\section{Representación conceptual mediante diagramas de clases UML}
+
+El diagrama de clases de UML ofrece una notación alternativa y ampliamente difundida para el modelado conceptual de bases de datos \cite{Connolly05}. Aunque comparte la mayoría de los conceptos con el modelo E/R y EER, presenta diferencias sintácticas fundamentales que conviene dominar para traducir sin errores de un formalismo a otro. El Cuadro~\ref{tab:equivalencias-er-uml} resume la correspondencia exacta entre ambos modelos.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Correspondencia conceptual entre el modelo E/R-EER y los diagramas de clases UML.}
+  \label{tab:equivalencias-er-uml}
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    \textbf{Modelo E/R -- EER} & \textbf{Diagrama de clases UML} \\
+    \midrule
+    Tipo de entidad & Clase \\
+    Entidad (instancia) & Objeto \\
+    Tipo de relación & Asociación \\
+    Instancia de relación & Enlace \\
+    Atributo de relación & Clase asociación (o atributo de enlace) \\
+    Cardinalidades $(\min,\max)$ & Multiplicidades (\textbf{en extremos opuestos}) \\
+    Relación recursiva / reflexiva & Asociación reflexiva \\
+    Entidad débil & Asociación cualificada (o composición con cualificador) \\
+    Especialización / Generalización & Especialización / Generalización (flecha de herencia) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+La diferencia más crítica al leer o dibujar un diagrama UML reside en la \textbf{colocación de las multiplicidades}:
+\begin{itemize}
+  \item En la notación E/R empleada en DB-MAIN (Figura~\ref{fig:er-universidad-basico}), la cardinalidad de \ent{PROFESOR} respecto a \texttt{impartir} (\texttt{0-N}) se escribe junto a \ent{PROFESOR}.
+  \item En \textbf{UML}, la multiplicidad que indica cuántas instancias de \ent{ASIGNATURA} se asocian con un \ent{PROFESOR} (\texttt{*} o \texttt{0..*}) se escribe en el extremo de \ent{ASIGNATURA}, mientras que la multiplicidad que indica cuántos profesores imparten una asignatura (\texttt{1..*}) se escribe en el extremo de \ent{PROFESOR}. Es decir, las multiplicidades UML aparecen en los \textbf{extremos opuestos} respecto a la notación de participación de DB-MAIN.
+\end{itemize}
+
+Asimismo, las relaciones con atributos propios (como \texttt{cursar} con \attr{curso}, \attr{convocatoria} y \attr{calificacion}) se representan en UML mediante una \textbf{clase asociación} unida por línea discontinua a la línea de asociación entre \ent{ALUMNO} y \ent{ASIGNATURA}; y la dependencia identificadora de la entidad débil \ent{EXAMEN} se modela mediante una \textbf{asociación cualificada} (o incluyendo el discriminante en el cualificador de la asociación desde \ent{ASIGNATURA}). La Figura~\ref{fig:uml-universidad} muestra el diagrama de clases UML completo de la Universidad tras incorporar la especialización de \ent{PROFESOR}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    % Clases en cajas limpias
+    \node[draw, fill=white, inner sep=4pt, align=left] (ALU) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{ALUMNO}} \\ \hline
+        NIA \{id\} \\
+        nombre \\
+        direccion \\
+        fnac \\
+        telefono \\
+        DNI
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, right=2.6cm of ALU] (ASIG) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{ASIGNATURA}} \\ \hline
+        codigo \{id\} \\
+        nombre \\
+        creditos
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, below=1.4cm of ASIG] (PLAN) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{PLAN\_ESTUDIOS}} \\ \hline
+        codigo \{id\} \\
+        nombre \\
+        fecha
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, above=1.4cm of ASIG] (EX) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{EXAMEN}} \\ \hline
+        convocatoria \\
+        fecha \\
+        {\scriptsize id: debil\_de.ASIGNATURA, fecha}
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, right=2.6cm of ASIG] (OTRO) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{OTRO}}
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, above right=1.3cm and 0.4cm of OTRO] (PROF) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{PROFESOR}} \\ \hline
+        nro\_emp \{id\} \\
+        NSS \\
+        nombre \\
+        departamento
+      \end{tabular}
+    };
+
+    \node[draw, fill=white, inner sep=4pt, align=left, right=1.2cm of OTRO] (EMER) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{EMERITO}}
+      \end{tabular}
+    };
+
+    % Clase asociación cursar
+    \node[draw, fill=white, inner sep=4pt, align=left, below=1.2cm of $(ALU)!0.5!(ASIG)$] (CUR) {
+      \begin{tabular}{@{}l@{}}
+        \multicolumn{1}{c}{\textbf{cursar}} \\ \hline
+        curso \\
+        convocatoria \\
+        calificacion
+      \end{tabular}
+    };
+
+    % Asociaciones UML (multiplicidades en extremos opuestos)
+    \draw[thick] (ALU) -- node[above, near start, font=\scriptsize] {*} node[above, near end, font=\scriptsize] {1..*} (ASIG);
+    \draw[dashed, thick] ($(ALU)!0.5!(ASIG)$) -- (CUR);
+
+    \draw[thick] (ASIG) -- node[right, near start, font=\scriptsize] {1..*} node[right, near end, font=\scriptsize] {1..*} node[left, midway, font=\scriptsize] {formar\_parte} (PLAN);
+
+    \draw[thick] (ASIG) -- node[right, near start, font=\scriptsize] {1} node[right, near end, font=\scriptsize] {*} node[left, midway, font=\scriptsize] {debil\_de} (EX);
+
+    \draw[thick] (ASIG) -- node[above, near start, font=\scriptsize] {1..*} node[above, near end, font=\scriptsize] {1..*} node[below, midway, font=\scriptsize] {impartir} (OTRO);
+
+    % Herencia UML
+    \coordinate (HER) at ($(PROF.south)+(0,-0.45)$);
+    \draw[thick, -{Triangle[open, length=6pt, width=6pt]}] (HER) -- (PROF.south);
+    \draw[thick] (OTRO.north) |- (HER);
+    \draw[thick] (EMER.north) |- (HER);
+  \end{diagramatikz}
+  \caption{Diagrama de clases UML equivalente para la base de datos de la Universidad (multiplicidades en extremos opuestos).}
+  \label{fig:uml-universidad}
+\end{figure}
+
+\begin{aviso}[Convenciones gráficas de herramienta CASE]
+Los diagramas de las Figuras~\ref{fig:er-universidad-basico}, \ref{fig:eer-universidad} y \ref{fig:uml-universidad} sintetizan mediante notación TikZ estandarizada las entidades, relaciones, atributos, identificadores y cardinalidades documentadas en el material del curso, sustituyendo las capturas específicas de la herramienta DB-MAIN utilizadas en clase para garantizar legibilidad uniforme.
+\end{aviso}
+
+\section{Buenas prácticas, pautas de diseño y validación conceptual}
+
+Construir un primer diagrama que cubra los requisitos es solo la mitad del trabajo conceptual: tan importante como elaborar un esquema es saber \textbf{criticarlo, detectar anomalías y justificar decisiones alternativas}. A continuación se sistematizan las pautas prácticas de diseño y comprobación de diagramas E/R.
+
+\subsection{Dilemas frecuentes de modelado}
+
+\begin{pauta}[Criterios de decisión entre entidad, atributo y relación]
+\begin{enumerate}
+  \item \textbf{¿Es un atributo o una entidad?}
+  \begin{itemize}
+    \item Debe modelarse como \textbf{tipo de entidad} si aparece repetido como atributo en varios tipos de entidad distintos o si posee sus propios atributos relevantes.
+    \item Si una candidata a entidad solo tiene un único atributo (su propio identificador) y únicamente participa en un tipo de relación, suele ser preferible simplificarla como un \textbf{atributo} (por ejemplo, \attr{departamento} en \ent{PROFESOR} si no se guarda más información sobre los departamentos).
+  \end{itemize}
+  \item \textbf{¿Es una entidad o una relación?}
+  \begin{itemize}
+    \item Conviene usar \textbf{relaciones} para representar acciones o verbos entre entidades existentes.
+    \item Sin embargo, cuando aparecen \textbf{relaciones múltiples} ---es decir, cuando dos mismas entidades pueden asociarse varias veces y la combinación de sus identificadores no basta para distinguir cada ocurrencia--- debe transformarse la relación en una \textbf{entidad intermedia} con identificador propio.
+  \end{itemize}
+  \item \textbf{¿Es un atributo o una relación?}
+  \begin{itemize}
+    \item \textbf{Nunca} debe incluirse el identificador de un tipo de entidad como atributo dentro de otro tipo de entidad. Si existe esa referencia semántica, debe modelarse explícitamente como un \textbf{tipo de relación} (por ejemplo, si el productor de un vino es un tipo de entidad con teléfono o dirección, no debe aparecer como atributo de \ent{VINO}, sino conectado por una relación).
+  \end{itemize}
+  \item \textbf{¿Relación de grado $N$ o varias relaciones binarias?}
+  \begin{itemize}
+    \item La decisión depende estrictamente de la semántica real: solo debe emplearse una relación ternaria o $N$-aria cuando la asociación involucre de forma indivisible a las $N$ entidades a la vez.
+  \end{itemize}
+\end{enumerate}
+\end{pauta}
+
+\begin{ejemplo}[Reificación de una relación múltiple: \texttt{cursar} frente a \ent{MATRICULA}]
+Supóngase que en la Universidad un mismo alumno puede matricularse en la misma asignatura en varios cursos o convocatorias distintas (por ejemplo, tras suspender una convocatoria). En el diagrama básico, la relación binaria \texttt{cursar} entre \ent{ALUMNO} y \ent{ASIGNATURA} se identifica únicamente mediante el par $(\pk{NIA}, \pk{codigo})$, por lo que solo admite \emph{una} instancia por cada pareja alumno-asignatura (a menos que \attr{curso} o \attr{convocatoria} formen parte de una entidad temporal).
+
+Para permitir múltiples matrículas de un mismo alumno en la misma asignatura, se sustituye la relación \texttt{cursar} por el tipo de entidad \ent{MATRICULA} (con identificador \pk{nro\_matricula} y atributos \attr{curso}, \attr{convocatoria} y \attr{calificacion}), vinculada mediante dos relaciones binarias funcionales: \texttt{formalizar} con \ent{ALUMNO} (\texttt{1-N} en \ent{ALUMNO} y \texttt{1-1} en \ent{MATRICULA}) y \texttt{es\_para\_cursar} con \ent{ASIGNATURA} (\texttt{0-N} en \ent{ASIGNATURA} y \texttt{1-1} en \ent{MATRICULA}), tal como compara la Figura~\ref{fig:reificacion-matricula}.
+\end{ejemplo}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{diagramatikz}
+    % Arriba: relación cursar
+    \node[entidad] (ALU1) {\ent{ALUMNO}};
+    \node[relacion, right=2.0cm of ALU1] (CUR) {cursar};
+    \node[entidad, right=2.0cm of CUR] (ASIG1) {\ent{ASIGNATURA}};
+    \draw[linea er] (ALU1) -- node[cardinalidad, above, near start] {1-N} (CUR);
+    \draw[linea er] (CUR) -- node[cardinalidad, above, near end] {0-N} (ASIG1);
+
+    % Abajo: reificación en MATRICULA
+    \node[entidad, below=1.8cm of ALU1] (ALU2) {\ent{ALUMNO}};
+    \node[relacion, right=1.1cm of ALU2] (FORM) {formalizar};
+    \node[entidad, right=1.1cm of FORM] (MAT) {\ent{MATRICULA}};
+    \node[relacion, right=1.1cm of MAT] (PARA) {es\_para\_cursar};
+    \node[entidad, right=1.1cm of PARA] (ASIG2) {\ent{ASIGNATURA}};
+
+    \draw[linea er] (ALU2) -- node[cardinalidad, above, near start] {1-N} (FORM);
+    \draw[linea er] (FORM) -- node[cardinalidad, above, near end] {1-1} (MAT);
+    \draw[linea er] (MAT) -- node[cardinalidad, above, near start] {1-1} (PARA);
+    \draw[linea er] (PARA) -- node[cardinalidad, above, near end] {0-N} (ASIG2);
+  \end{diagramatikz}
+  \caption{Transformación de una relación múltiple (\texttt{cursar}) en una entidad intermedia (\ent{MATRICULA}) con identificador propio.}
+  \label{fig:reificacion-matricula}
+\end{figure}
+
+Otras reglas estructurales esenciales de buen diseño incluyen:
+\begin{itemize}
+  \item \textbf{Identificador obligatorio:} toda entidad debe poseer un identificador bien definido que refleje cómo distinguen los usuarios sus instancias.
+  \item \textbf{Entidades débiles naturales, nunca derivadas:} una entidad es débil solo cuando necesita el identificador de \emph{una única} entidad fuerte para construir el suyo propio; ante la duda, deben emplearse entidades fuertes. Por ejemplo, \ent{ASIGNATURA} \emph{no} es débil de \ent{PLAN\_ESTUDIOS} porque posee un código propio independiente del plan (y además una asignatura puede pertenecer a varios planes).
+  \item \textbf{Alcance del dominio (entidades de un único elemento):} no tiene sentido modelar un tipo de entidad para la propia organización para la que se diseña la base de datos (por ejemplo, una entidad \ent{UNIVERSIDAD} con un único ejemplar).
+  \item \textbf{Detección de ciclos y relaciones redundantes:} la presencia de un ciclo en el diagrama E/R es una señal de alerta para verificar si alguna relación es derivada o redundante. En la Universidad, si consideramos añadir una relación directa entre \ent{ALUMNO} y \ent{PLAN\_ESTUDIOS} existiendo ya el camino \ent{ALUMNO}--\ent{MATRICULA}--\ent{ASIGNATURA}--\ent{PLAN\_ESTUDIOS}, la clave la da la cardinalidad de \texttt{formar\_parte}: puesto que una misma asignatura puede pertenecer a \emph{varios} planes de estudio (\texttt{1-N}), conocer en qué asignaturas se ha matriculado un alumno \emph{no permite deducir} de forma unívoca qué titulación está cursando. Por ello, la relación directa entre \ent{ALUMNO} y \ent{PLAN\_ESTUDIOS} \textbf{no es redundante} y es necesaria para no perder información.
+\end{itemize}
+
+\subsection{Lista de comprobación de un diagrama E/R}
+
+Antes de dar por finalizado el modelo conceptual y pasar al diseño lógico, conviene revisar sistemáticamente los diez puntos siguientes:
+
+\begin{pauta}[Comprobación de calidad de un diagrama E/R]
+\begin{enumerate}
+  \item ¿Todas las entidades tienen atributos relevantes?
+  \item ¿Todas las entidades disponen de un identificador?
+  \item ¿Todos los tipos de entidad representan conjuntos de individuos similares cuya información merece almacenarse (evitando entidades de un solo ejemplar)?
+  \item ¿El identificador elegido para cada entidad refleja fielmente cómo distinguen las ocurrencias los usuarios reales?
+  \item ¿El identificador de alguna entidad utiliza el de otra entidad del diagrama (caso en el que debe modelarse como entidad débil)?
+  \item ¿Existen atributos repetidos en varios tipos de entidad (indicio de que podrían constituir una entidad propia o una generalización)?
+  \item ¿Es posible identificar todas las relaciones con los identificadores de las entidades participantes, o existen relaciones múltiples que deban reificarse?
+  \item ¿Los atributos asignados a cada entidad son propiedades intrínsecas de esa entidad, o dependen realmente de una relación con otra entidad?
+  \item ¿Existen ciclos en el diagrama? Si los hay, ¿puede eliminarse alguna relación derivada sin perder información?
+  \item ¿Contiene el diagrama información suficiente para resolver todas las transacciones y consultas previstas por los usuarios?
+\end{enumerate}
+\end{pauta}
+
+\subsection{Caso práctico resuelto: base de datos de Vinos y Bebedores}
+
+\begin{ejemplo}[Análisis conceptual del ejercicio «Vino»]
+\textbf{Enunciado:} Se desea almacenar información sobre bebedores y productores de vino. Los bebedores se reconocen por su nombre y se registra su teléfono y dirección de contacto. De cada vino se guarda un número único, tipo, nombre, cosecha, productor y grado de alcohol. Se desea consultar qué vinos ha probado cada bebedor, qué bebedores han probado cada vino y la opinión de cada uno expresada con una puntuación de $0$ a $10$.
+
+\textbf{Decisiones de modelado:}
+\begin{itemize}
+  \item \ent{BEBEDOR}: entidad fuerte con identificador \pk{nombre} (según indica explícitamente el enunciado «se reconocen por un nombre») y atributos \attr{telefono} y \attr{direccion}.
+  \item \ent{VINO}: entidad fuerte con identificador \pk{numero} y atributos \attr{tipo}, \attr{nombre}, \attr{cosecha} y \attr{grado\_alcohol}.
+  \item \textbf{¿\attr{productor} es atributo o entidad?} Aunque el enunciado menciona «bebedores y productores de vino», no especifica atributos propios para los productores (como NIF o bodega). Siguiendo las pautas de diseño: si en el dominio futuro o ampliado se requiere almacenar datos de los productores (o si un vino tiene un productor que produce varios vinos y merece ser entidad), se modela \ent{PRODUCTOR} conectado mediante una relación \texttt{producir} (\texttt{1-N} en \ent{PRODUCTOR}, \texttt{1-1} en \ent{VINO}); si únicamente interesa conocer su nombre sin más propiedades ni consultas sobre productores, puede mantenerse como atributo \attr{productor} de \ent{VINO}. En cualquier caso, si \ent{PRODUCTOR} existe como entidad en el diagrama, su identificador \emph{no} debe figurar como atributo dentro de \ent{VINO}.
+  \item \textbf{Relación \texttt{probar}:} asocia \ent{BEBEDOR} (\texttt{0-N}) con \ent{VINO} (\texttt{0-N}), incorporando el atributo propio \attr{puntuacion} (con dominio entero o real en el intervalo $[0,10]$). Si un mismo bebedor solo puede registrar una valoración por vino, la relación binaria directa es suficiente; si pudiera valorar el mismo vino en distintas fechas o catas, habría que reificarla o añadir un discriminante temporal.
+\end{itemize}
+\end{ejemplo}

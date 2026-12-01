@@ -1,0 +1,604 @@
+\chapter{Álgebra Relacional}
+\label{cap:algebra-relacional}
+
+El álgebra relacional constituye el lenguaje formal de consulta asociado al modelo de datos relacional \cite{Connolly05, Elmasri02}. A diferencia de los lenguajes declarativos como SQL o el cálculo relacional ---donde el usuario especifica \emph{qué} datos desea obtener sin detallar el procedimiento---, el álgebra relacional es un lenguaje \textbf{procedimental}: una consulta se expresa como una secuencia de operaciones que transforman una o dos relaciones de entrada en una nueva relación resultado. Debido a la propiedad de \emph{cierre} del modelo relacional, la salida de cualquier operación algebraica es siempre una relación, lo que permite componer expresiones arbitrariamente complejas.
+
+En la práctica de los sistemas gestores de bases de datos (SGBD), el álgebra relacional desempeña un papel fundamental como representación interna de las consultas: el optimizador traduce las sentencias SQL a árboles de operadores algebraicos y aplica equivalencias formales para seleccionar el plan de ejecución más eficiente \cite{Silberschatz06}.
+
+% ==============================================================================
+\section{Esquema de referencia y clasificación de operadores}
+\label{sec:ar-esquema}
+% ==============================================================================
+
+A lo largo de este capítulo y del siguiente se utilizará como esquema de referencia la base de datos de gestión de una empresa, compuesta por seis relaciones cuyas claves primarias se muestran subrayadas y cuyas claves ajenas se indican mediante el superíndice \textsuperscript{FK}:
+
+\begin{itemize}
+  \item \esqrel{EMPLEADOS}{\attr{nombre}, \attr{apellidos}, \pk{nss}, \attr{fnac}, \attr{direccion}, \attr{sexo}, \attr{salario}, \fk{supernss}, \fk{depno}}
+  \item \esqrel{DEPARTAMENTOS}{\attr{nombre}, \pk{depno}, \fk{jefenss}, \attr{fjefe}}
+  \item \esqrel{LOCALIZACIONES}{\pk{\fk{depno}}, \pk{localidad}}
+  \item \esqrel{PROYECTOS}{\attr{nombre}, \pk{proyno}, \attr{localidad}, \fk{depno}}
+  \item \esqrel{TRABAJAR}{\pk{\fk{nss}}, \pk{\fk{proyno}}, \attr{horas}}
+  \item \esqrel{FAMILIARES}{\pk{\fk{nss}}, \pk{nombre}, \attr{sexo}, \attr{fnac}, \attr{relacion}}
+\end{itemize}
+
+Los operadores del álgebra relacional se dividen en \textbf{básicos} (o primitivos, que forman un conjunto completo mínimo a partir del cual pueden definirse los demás) y \textbf{adicionales} (o derivados y extendidos, introducidos para expresar consultas frecuentes de forma más compacta) \cite{Connolly05}. En la tabla~\ref{tab:ar-resumen-operadores} se resume la notación utilizada.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resumen de operadores del álgebra relacional.}
+  \label{tab:ar-resumen-operadores}
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    \textbf{Categoría} & \textbf{Operador y sintaxis} & \textbf{Función principal} \\
+    \midrule
+    Unarios básicos & Selección: $\asel_{P}(R)$ & Filtra las tuplas de $R$ que satisfacen el predicado $P$. \\
+                    & Proyección: $\aproy_{A_1,\dots,A_k}(R)$ & Extrae las columnas especificadas y elimina duplicados. \\
+                    & Renombramiento: $\aren_{S}(R)$ o $\aren_{S(a_1,\dots,a_n)}(R)$ & Cambia el nombre de la relación o de sus atributos. \\
+    \midrule
+    De conjuntos    & Unión: $R \cup S$ & Tuplas que están en $R$, en $S$ o en ambas. \\
+                    & Diferencia: $R - S$ & Tuplas que están en $R$ pero no en $S$. \\
+                    & Intersección (derivado): $R \cap S$ & Tuplas que están simultáneamente en $R$ y en $S$. \\
+    \midrule
+    Producto y      & Producto cartesiano: $R \times S$ & Combina cada tupla de $R$ con todas las de $S$. \\
+    reuniones       & Reunión $\theta$ / equirreunión: $R \ajoin_{\theta} S$ & Combina tuplas de $R$ y $S$ que cumplen la condición $\theta$. \\
+                    & Reunión natural: $R \ajoin S$ & Equirreunión sobre atributos homónimos eliminando columnas repetidas. \\
+                    & Reunión externa: $R \aljoin_{\theta} S$, $R \arjoin_{\theta} S$, $R \afjoin_{\theta} S$ & Conserva tuplas sin emparejar completando con nulos (\texttt{NULL}). \\
+    \midrule
+    Cuantificación  & División (cociente): $R \adiv S$ & Tuplas de $R$ asociadas a \emph{todos} los valores presentes en $S$. \\
+    \midrule
+    Extendidos      & Agrupación y agregación: $\agrup_{G;\,F}(R)$ & Agrupa por atributos $G$ y calcula funciones agregadas $F$. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{Operadores básicos unarios}
+\label{sec:ar-unarios}
+% ==============================================================================
+
+Los operadores unarios reciben una única relación como operando y producen una nueva relación como resultado.
+
+\subsection{Proyección}
+
+\begin{definicion}[Operador proyección]
+Dada una relación $R$ con esquema $R(A_1, A_2, \dots, A_n)$ y un subconjunto de atributos $L \subseteq \{A_1, A_2, \dots, A_n\}$, la \textbf{proyección} se denota mediante $\aproy_{L}(R)$ y produce una relación formada exclusivamente por las columnas de $L$, en el orden indicado:
+\[
+  \aproy_{L}(R) = \{ t[L] \mid t \in R \}.
+\]
+\end{definicion}
+
+Desde el punto de vista estructural, la proyección realiza un corte \emph{vertical} de la tabla: reduce el grado de la relación (pasa de $n$ atributos a $|L|$) y, dado que el resultado es un conjunto matemático, \textbf{elimina automáticamente las tuplas duplicadas}. Por ello, la cardinalidad de $\aproy_{L}(R)$ es siempre menor o igual que la de $R$. La proyección no es conmutativa en general, aunque si $L_1 \subseteq L_2$ se cumple la identidad de cascada $\aproy_{L_1}(\aproy_{L_2}(R)) = \aproy_{L_1}(R)$.
+
+\begin{ejemplo}[Proyección sobre \rel{TRABAJAR}]
+Dada la instancia ilustrativa de \rel{TRABAJAR} de la tabla~\ref{tab:ar-trabajar-ejemplo}, considérense las dos proyecciones siguientes:
+\begin{enumerate}
+  \item \emph{NSS de los empleados y número de proyecto en el que trabajan:}
+  \[
+    \aproy_{\attr{nss},\, \attr{proyno}}(\rel{TRABAJAR}).
+  \]
+  \item \emph{NSS de los empleados que trabajan en algún proyecto:}
+  \[
+    \aproy_{\attr{nss}}(\rel{TRABAJAR}).
+  \]
+\end{enumerate}
+En el segundo caso, aunque el empleado con NSS \texttt{111222} aparezca en dos filas de \rel{TRABAJAR}, en $\aproy_{\attr{nss}}(\rel{TRABAJAR})$ figura una única vez al eliminarse los duplicados.
+\end{ejemplo}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ejemplo de proyección y selección sobre una instancia ilustrativa de \rel{TRABAJAR}.}
+  \label{tab:ar-trabajar-ejemplo}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}ccc@{\quad}cc@{\quad}c@{\quad}ccc@{}}
+    \toprule
+    \multicolumn{3}{c}{\rel{TRABAJAR}} &
+    \multicolumn{2}{c}{$\aproy_{\attr{nss},\attr{proyno}}(\rel{TRABAJAR})$} &
+    $\aproy_{\attr{nss}}(\rel{TRABAJAR})$ &
+    \multicolumn{3}{c}{$\asel_{\attr{horas}>10}(\rel{TRABAJAR})$} \\
+    \cmidrule(r){1-3} \cmidrule(lr){4-5} \cmidrule(lr){6-6} \cmidrule(l){7-9}
+    \attr{nss} & \attr{proyno} & \attr{horas} & \attr{nss} & \attr{proyno} & \attr{nss} & \attr{nss} & \attr{proyno} & \attr{horas} \\
+    \midrule
+    111222 & 1 & 20 & 111222 & 1 & 111222 & 111222 & 1 & 20 \\
+    111222 & 2 & 8  & 111222 & 2 & 444555 & 444555 & 2 & 15 \\
+    444555 & 2 & 15 & 444555 & 2 &        &        &   &    \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\subsection{Selección}
+
+\begin{definicion}[Operador selección]
+Dada una relación $R$ y un predicado lógico $P$ construido mediante comparaciones entre atributos y constantes (o entre dos atributos del mismo dominio) combinadas con conectivos booleanos ($\land$, $\lor$, $\neg$), la \textbf{selección} se denota $\asel_{P}(R)$ y devuelve las tuplas de $R$ que hacen verdadero dicho predicado:
+\[
+  \asel_{P}(R) = \{ t \in R \mid P(t) = \text{verdadero} \}.
+\]
+\end{definicion}
+
+La selección realiza un corte \emph{horizontal}: conserva exactamente el mismo esquema (mismo grado y mismos atributos que $R$) y reduce o mantiene el número de tuplas ($|\asel_{P}(R)| \le |R|$). Además, la selección es conmutativa y admite fusión de condiciones:
+\[
+  \asel_{P_1}(\asel_{P_2}(R)) = \asel_{P_2}(\asel_{P_1}(R)) = \asel_{P_1 \land P_2}(R).
+\]
+Por el contrario, la composición entre selección y proyección solo puede intercambiarse cuando todos los atributos mencionados en el predicado $P$ están incluidos en la lista $L$ de proyección. En caso contrario, una expresión como la proyección $\aproy_{\attr{nss}}(\asel_{\attr{horas}>10}(\rel{TRABAJAR}))$ es válida, pero la alternativa $\asel_{\attr{horas}>10}(\aproy_{\attr{nss}}(\rel{TRABAJAR}))$ es incorrecta porque el atributo \attr{horas} desaparece tras la proyección.
+
+\subsection{Renombramiento}
+
+\begin{definicion}[Operador renombramiento]
+Dada una relación $R(A_1, \dots, A_n)$, el operador de \textbf{renombramiento} permite asignar un nuevo nombre $S$ a la relación resultante y, opcionalmente, nuevos nombres $B_1, \dots, B_n$ a sus atributos:
+\[
+  \aren_{S}(R) \qquad \text{o bien} \qquad \aren_{S(B_1, \dots, B_n)}(R).
+\]
+\end{definicion}
+
+Este operador no altera los datos ni el número de tuplas; únicamente modifica los metadatos del esquema resultante. Su utilidad práctica resulta decisiva en dos escenarios:
+\begin{enumerate}
+  \item \textbf{Autorreuniones:} cuando una consulta necesita comparar dos tuplas distintas de una misma tabla (por ejemplo, empleados con su supervisor, o parejas de reclamaciones de un mismo cliente), se renombra al menos una copia de la relación para desambiguar sus atributos.
+  \item \textbf{Compatibilidad de esquema:} para aplicar operadores de conjuntos cuando dos relaciones tienen atributos con nombres diferentes pero significado compatible.
+\end{enumerate}
+
+\begin{ejemplo}[Renombramiento de relación]
+Si se parte de la relación $E$ con esquema $E(\attr{nss}, \attr{nombree}, \attr{depno})$ de la tabla~\ref{tab:ar-renombramiento}, la operación $T = \aren_{T}(E)$ genera una nueva relación denominada $T$ con idénticas tuplas y atributos.
+\end{ejemplo}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ejemplo de renombramiento $T = \aren_{T}(E)$ y de diferencia $E - E_1$.}
+  \label{tab:ar-renombramiento}
+  {\small
+  \begin{tabularx}{\textwidth}{@{}cXc@{\hspace{0.9em}}cXc@{\hspace{0.9em}}cXc@{}}
+    \toprule
+    \multicolumn{3}{c}{$E$ (\rel{EMPLEADO}) / $T = \aren_{T}(E)$} &
+    \multicolumn{3}{c}{$E_1$ (\rel{EMPLEADOS-DPTO1})} &
+    \multicolumn{3}{c}{$E - E_1$} \\
+    \cmidrule(r){1-3} \cmidrule(lr){4-6} \cmidrule(l){7-9}
+    \attr{nss} & \attr{nombree} & \attr{depno} & \attr{nss} & \attr{nombree} & \attr{depno} & \attr{nss} & \attr{nombree} & \attr{depno} \\
+    \midrule
+    111222 & Ana López & 1 & 111222 & Ana López & 1 & 444555 & Juan Díaz & 2 \\
+    333222 & Luis Sanz & 1 & 333222 & Luis Sanz & 1 &        &           &   \\
+    444555 & Juan Díaz & 2 &        &           &   &        &           &   \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+% ==============================================================================
+\section{Operadores de conjuntos y producto cartesiano}
+\label{sec:ar-conjuntos}
+% ==============================================================================
+
+Al ser las relaciones conjuntos de tuplas, es natural operar sobre ellas mediante las operaciones clásicas de la teoría de conjuntos. Sin embargo, para que la \textbf{unión}, la \textbf{diferencia} y la \textbf{intersección} estén bien definidas, las dos relaciones operandos $R_1(A_1, \dots, A_n)$ y $R_2(B_1, \dots, B_m)$ deben ser \textbf{compatibles respecto a la unión}:
+\begin{enumerate}
+  \item Deben tener exactamente el mismo grado ($n = m$).
+  \item Para cada posición $i \in \{1, \dots, n\}$, los dominios de los atributos $A_i$ y $B_i$ deben coincidir ($\operatorname{dom}(A_i) = \operatorname{dom}(B_i)$).
+\end{enumerate}
+Por convenio, la relación resultante hereda los nombres de los atributos de la primera relación ($R_1$).
+
+\subsection{Unión, diferencia e intersección}
+
+\begin{definicion}[Operadores de conjuntos]
+Sean $R_1$ y $R_2$ dos relaciones compatibles respecto a la unión:
+\begin{itemize}
+  \item \textbf{Unión ($R_1 \cup R_2$):} contiene todas las tuplas que pertenecen a $R_1$, a $R_2$ o a ambas (eliminando duplicados):
+  \[
+    R_1 \cup R_2 = \{ t \mid t \in R_1 \lor t \in R_2 \}.
+  \]
+  \item \textbf{Diferencia ($R_1 - R_2$):} contiene las tuplas que pertenecen a $R_1$ y \emph{no} pertenecen a $R_2$:
+  \[
+    R_1 - R_2 = \{ t \mid t \in R_1 \land t \notin R_2 \}.
+  \]
+  \item \textbf{Intersección ($R_1 \cap R_2$):} contiene las tuplas que pertenecen simultáneamente a $R_1$ y a $R_2$:
+  \[
+    R_1 \cap R_2 = \{ t \mid t \in R_1 \land t \in R_2 \}.
+  \]
+\end{itemize}
+\end{definicion}
+
+Tanto la unión como la intersección son operaciones conmutativas y asociativas. La diferencia, en cambio, \textbf{no es conmutativa} ($R_1 - R_2 \neq R_2 - R_1$ en general) ni asociativa. Además, la intersección es un operador derivado que puede expresarse mediante la diferencia:
+\[
+  R_1 \cap R_2 = R_1 - (R_1 - R_2).
+\]
+
+\begin{ejemplo}[Diferencia, unión e intersección]
+Tomando la relación $E$ y el subconjunto $E_1$ (empleados del departamento 1) de la tabla~\ref{tab:ar-renombramiento}:
+\begin{itemize}
+  \item La diferencia $E - E_1$ devuelve únicamente la tupla $(444555, \text{Juan Díaz}, 2)$ (tabla~\ref{tab:ar-renombramiento}, derecha).
+  \item Si $E_2$ contiene los empleados del departamento 2, concretamente $\{(444555, \text{Juan Díaz}, 2)\}$, entonces la unión $E_1 \cup E_2$ reconstruye el conjunto completo de los tres empleados:
+  \[
+    E_1 \cup E_2 = \{ (111222, \text{Ana López}, 1),\, (333222, \text{Luis Sanz}, 1),\, (444555, \text{Juan Díaz}, 2) \}.
+  \]
+  \item De forma análoga, si $TP_1$ contiene los empleados que trabajan en el proyecto 1 y $TP_2$ los del proyecto 2, para obtener el NSS y nombre de quienes trabajan en ambos proyectos se proyectan primero los atributos compatibles y se aplica la intersección:
+  \[
+    \aproy_{\attr{nss},\,\attr{nombre}}(TP_1) \cap \aproy_{\attr{nss},\,\attr{nombre}}(TP_2).
+  \]
+\end{itemize}
+\end{ejemplo}
+
+\subsection{Producto cartesiano}
+
+A diferencia de los operadores de conjuntos, el producto cartesiano no requiere compatibilidad de esquemas.
+
+\begin{definicion}[Producto cartesiano]
+Dadas dos relaciones $R_1(A_1, \dots, A_n)$ y $R_2(B_1, \dots, B_m)$, su \textbf{producto cartesiano} $R_1 \times R_2$ es una relación de grado $n + m$ cuyo esquema resulta de concatenar los atributos de $R_1$ y $R_2$, y cuyas tuplas se forman combinando cada tupla de $R_1$ con cada tupla de $R_2$:
+\[
+  R_1 \times R_2 = \{ (t_1 \cdot t_2) \mid t_1 \in R_1 \land t_2 \in R_2 \}.
+\]
+Si algún atributo aparece con el mismo nombre en ambas relaciones, se cualifica anteponiendo el nombre de la relación de procedencia (por ejemplo, \attr{E.depno} y \attr{D.depno}).
+\end{definicion}
+
+La cardinalidad de $R_1 \times R_2$ es $|R_1| \cdot |R_2|$. Por sí solo, el producto cartesiano combina pares sin sentido semántico (por ejemplo, cada empleado con departamentos a los que no pertenece), por lo que casi siempre aparece acompañado de una selección que filtra las combinaciones válidas. Así, para obtener el nombre, NSS y nombre de departamento de cada empleado a partir de $E$ y $D$:
+\[
+  \aproy_{\attr{nombree},\,\attr{nss},\,\attr{nombred}}\bigl(\asel_{\attr{E.depno}=\attr{D.depno}}(E \times D)\bigr).
+\]
+
+\begin{table}[htbp]
+  \centering
+  \caption{Producto cartesiano $E \times D$ sobre tres empleados y dos departamentos (las filas marcadas con $*$ satisfacen $\attr{E.depno}=\attr{D.depno}$).}
+  \label{tab:ar-prod-cartesiano}
+  \begin{tabularx}{\textwidth}{@{}cXccXcc@{}}
+    \toprule
+    \textbf{Empareja} & \attr{nombree} & \attr{nss} & \attr{E.depno} & \attr{nombred} & \attr{D.depno} & \attr{nssgte} \\
+    \midrule
+    $*$ & Ana López & 111222 & 1 & Producción & 1 & 111222 \\
+        & Ana López & 111222 & 1 & Montaje    & 2 & 444555 \\
+    $*$ & Luis Sanz & 333222 & 1 & Producción & 1 & 111222 \\
+        & Luis Sanz & 333222 & 1 & Montaje    & 2 & 444555 \\
+        & Juan Díaz & 444555 & 2 & Producción & 1 & 111222 \\
+    $*$ & Juan Díaz & 444555 & 2 & Montaje    & 2 & 444555 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{Operadores de reunión (\emph{join})}
+\label{sec:ar-join}
+% ==============================================================================
+
+La combinación de un producto cartesiano seguido de una selección es tan habitual en la consulta relacional que se define mediante un operador específico denominado \textbf{reunión} (\emph{join}).
+
+\subsection{Reunión con condición ($\theta$-reunión) y equirreunión}
+
+\begin{definicion}[Reunión con condición o $\theta$-reunión]
+Dadas dos relaciones $R_1$ y $R_2$ y una condición de reunión $\theta$ sobre atributos de ambas relaciones, la \textbf{$\theta$-reunión} se define como:
+\[
+  R_1 \ajoin_{\theta} R_2 = \asel_{\theta}(R_1 \times R_2).
+\]
+Cuando la condición $\theta$ únicamente utiliza el operador de igualdad ($=$) entre atributos de $R_1$ y $R_2$, la operación recibe el nombre de \textbf{equirreunión}.
+\end{definicion}
+
+Obsérvese que tanto en la $\theta$-reunión como en la equirreunión se conservan \textbf{todas} las columnas de $R_1$ y de $R_2$, incluso si existen atributos con valores idénticos por la condición de igualdad. Por ejemplo, la equirreunión
+\[
+  E \ajoin_{\attr{E.depno}=\attr{D.depno}} D = \asel_{\attr{E.depno}=\attr{D.depno}}(E \times D)
+\]
+produce exactamente las tres filas marcadas con $*$ en la tabla~\ref{tab:ar-prod-cartesiano}, manteniendo las seis columnas (\attr{nombree}, \attr{nss}, \attr{E.depno}, \attr{nombred}, \attr{D.depno}, \attr{nssgte}).
+
+\subsection{Reunión natural}
+
+\begin{definicion}[Reunión natural]
+La \textbf{reunión natural} de $R_1$ y $R_2$, denotada $R_1 \ajoin R_2$, es una equirreunión automática sobre \emph{todos} los atributos que comparten el mismo nombre en $R_1$ y $R_2$, seguida de una proyección que elimina las columnas duplicadas de los atributos comunes.
+\end{definicion}
+
+Operativamente, el cálculo de $R_1 \ajoin R_2$ se interpreta en tres pasos:
+\begin{enumerate}
+  \item Calcular el producto cartesiano $R_1 \times R_2$.
+  \item Seleccionar las filas cuyos valores coinciden en todos los atributos con igual nombre en $R_1$ y $R_2$.
+  \item Eliminar una de las copias de cada columna repetida mediante proyección.
+\end{enumerate}
+
+Si $R_1$ y $R_2$ no tienen ningún atributo en común, la reunión natural degenera en el producto cartesiano $R_1 \times R_2$. Por el contrario, si tienen atributos homónimos cuyo significado no debe igualarse (por ejemplo, \attr{EMPLEADOS.nombre} y \attr{DEPARTAMENTOS.nombre}), es imprescindible aplicar primero $\aren$ o emplear una reunión explícita $\ajoin_{\theta}$. En el ejemplo de $E$ y $D$, cuyo único atributo común es \attr{depno}, la reunión natural $E \ajoin D$ produce la tabla~\ref{tab:ar-reunion-natural}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resultado de la reunión natural $E \ajoin D$.}
+  \label{tab:ar-reunion-natural}
+  \begin{tabularx}{\textwidth}{@{}XccXc@{}}
+    \toprule
+    \attr{nombree} & \attr{nss} & \attr{depno} & \attr{nombred} & \attr{nssgte} \\
+    \midrule
+    Ana López & 111222 & 1 & Producción & 111222 \\
+    Luis Sanz & 333222 & 1 & Producción & 111222 \\
+    Juan Díaz & 444555 & 2 & Montaje    & 444555 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Reuniones externas (\emph{outer joins})}
+
+En la reunión natural o en la $\theta$-reunión (llamadas también \textbf{reuniones internas}), cualquier tupla de $R_1$ que no encuentre pareja en $R_2$ ---o viceversa--- desaparece del resultado. Cuando interesa preservar dicha información (por ejemplo, listar todos los departamentos junto con sus empleados, aunque algún departamento carezca de plantilla), se emplean las \textbf{reuniones externas} \cite{Connolly05, Silberschatz06}:
+
+\begin{itemize}
+  \item \textbf{Reunión externa izquierda ($R_1 \aljoin_{\theta} R_2$):} incluye todas las tuplas de $R_1 \ajoin_{\theta} R_2$ más aquellas tuplas de $R_1$ que no emparejan con ninguna de $R_2$, rellenando con \texttt{NULL} los atributos procedentes de $R_2$.
+  \item \textbf{Reunión externa derecha ($R_1 \arjoin_{\theta} R_2$):} simétrica respecto a $R_2$; conserva todas las tuplas de $R_2$ y rellena con \texttt{NULL} los atributos de $R_1$ cuando no hay emparejamiento.
+  \item \textbf{Reunión externa completa ($R_1 \afjoin_{\theta} R_2$):} conserva tanto las tuplas sin pareja de $R_1$ como las de $R_2$, completando con \texttt{NULL} los atributos ausentes de la otra relación.
+\end{itemize}
+Si se omite la condición $\theta$, la reunión externa se realiza sobre los atributos comunes (reunión externa natural).
+
+\begin{ejemplo}[Reunión externa izquierda]
+Considérese una relación $D$ con los departamentos \texttt{(Producción, 1, 111222)} y \texttt{(Montaje, 2, 444555)}, y una relación $E'$ con empleados solo en el departamento 1: \texttt{(111222, Ana López, 1)} y \texttt{(333222, Luis Sanz, 1)}. La reunión externa izquierda $D \aljoin E'$ devuelve tres filas, conservando el departamento \texttt{Montaje} con valores nulos en las columnas de empleado (tabla~\ref{tab:ar-outer-join}).
+\end{ejemplo}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ejemplo didáctico de reunión externa izquierda $D \aljoin E'$.}
+  \label{tab:ar-outer-join}
+  \begin{tabularx}{\textwidth}{@{}XcccX@{}}
+    \toprule
+    \attr{nombred} & \attr{depno} & \attr{nssgte} & \attr{nss} & \attr{nombree} \\
+    \midrule
+    Producción & 1 & 111222 & 111222 & Ana López \\
+    Producción & 1 & 111222 & 333222 & Luis Sanz \\
+    Montaje    & 2 & 444555 & \texttt{NULL} & \texttt{NULL} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{aviso}[Reconstrucción de instancias visuales no verificadas]
+En los apuntes visuales originales de referencia, las instancias concretas de las láminas de proyección y selección (págs.~7--9), intersección (págs.~13--14), producto cartesiano completo (págs.~15--16) y reunión externa (pág.~22) no figuran transcritas por completo en el texto de partida y sus imágenes no se han inspeccionado directamente. Por ello, los ejemplos numéricos de las tablas~\ref{tab:ar-trabajar-ejemplo} y \ref{tab:ar-outer-join} se han reconstruido de forma coherente con el esquema y la notación del tema.
+\end{aviso}
+
+% ==============================================================================
+\section{Operación de división (cociente)}
+\label{sec:ar-division}
+% ==============================================================================
+
+La división o cociente permite responder de forma directa a consultas con cuantificación universal («todos»), como «obtener los empleados que trabajan en \emph{todos} los proyectos» o «alumnos matriculados en \emph{todas} las asignaturas de Informática».
+
+\begin{definicion}[Operador división]
+Sean dos relaciones $R(A_1, \dots, A_n, B_1, \dots, B_m)$ (dividendo) y $S(B_1, \dots, B_m)$ (divisor), tales que el conjunto de atributos de $S$ es un subconjunto propio del conjunto de atributos de $R$ ($S \subset R$, con $S \neq \emptyset$). La \textbf{división} $R \adiv S$ devuelve una relación con esquema $X = R - S = \{A_1, \dots, A_n\}$ formada por las tuplas $t[X]$ para las cuales existen en $R$ emparejamientos con \emph{todas} las tuplas $s \in S$:
+\[
+  R \adiv S = \bigl\{ t[X] \;\big|\; t \in R \;\land\; \forall s \in S,\; (t[X] \cdot s) \in R \bigr\}.
+\]
+\end{definicion}
+
+La división es un operador derivado que puede expresarse íntegramente mediante proyección, producto cartesiano y diferencia:
+\[
+  R \adiv S = \aproy_{X}(R) - \aproy_{X}\!\Bigl(\bigl(\aproy_{X}(R) \times S\bigr) - R\Bigr).
+\]
+La intuición de esta fórmula es clara: $\aproy_{X}(R) \times S$ genera todos los emparejamientos teóricamente posibles entre cada candidato de $X$ y cada elemento de $S$; al restar $R$ quedan únicamente los pares \emph{faltantes}; al proyectar sobre $X$ obtenemos los candidatos que fallan en al menos un elemento de $S$; finalmente, al restarlos de $\aproy_{X}(R)$ permanecen aquellos que cumplen con todos los elementos de $S$.
+
+\begin{pauta}[Condición previa imprescindible antes de dividir]
+El dividendo $R$ solo debe contener los atributos que identifican la entidad resultado ($X$) y los atributos que se cuantifican universalmente ($S$). Cualquier atributo extra (como \attr{horas} en \rel{TRABAJAR} o \attr{nombrep} en \rel{PROYECTOS}) impediría que los pares $(x, s)$ coincidieran exactamente. Por ello, casi siempre es necesario proyectar previamente tanto el dividendo como el divisor antes de aplicar $\adiv$.
+\end{pauta}
+
+\begin{ejemplo}[División $T \adiv \aproy_{\attr{proyno}}(P)$]
+Considérense las relaciones $T(\attr{nss}, \attr{nombree}, \attr{proyno})$ y $P(\attr{nombrep}, \attr{proyno})$ de la tabla~\ref{tab:ar-division}. Como $\text{esquema}(P)$ no es subconjunto de $\text{esquema}(T)$, proyectamos $P$ sobre \attr{proyno}, obteniendo los proyectos $\{1, 2\}$. Al dividir $T \adiv \aproy_{\attr{proyno}}(P)$, el par $(\text{Ana López}, 111222)$ aparece tanto con el proyecto 1 como con el 2, mientras que $(\text{Juan Díaz}, 444555)$ solo aparece con el proyecto 2; por tanto, el cociente devuelve únicamente a \texttt{(Ana López, 111222)}.
+\end{ejemplo}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ejemplo de división $T \adiv \aproy_{\attr{proyno}}(P)$.}
+  \label{tab:ar-division}
+  {\small
+  \begin{tabularx}{\textwidth}{@{}cXc@{\hspace{0.8em}}Xc@{\hspace{0.8em}}c@{\hspace{0.8em}}Xc@{}}
+    \toprule
+    \multicolumn{3}{c}{$T$ (\rel{TRABAJAR})} &
+    \multicolumn{2}{c}{$P$ (\rel{PROYECTO})} &
+    $\aproy_{\attr{proyno}}(P)$ &
+    \multicolumn{2}{c}{$T \adiv \aproy_{\attr{proyno}}(P)$} \\
+    \cmidrule(r){1-3} \cmidrule(lr){4-5} \cmidrule(lr){6-6} \cmidrule(l){7-8}
+    \attr{nss} & \attr{nombree} & \attr{proyno} & \attr{nombrep} & \attr{proyno} & \attr{proyno} & \attr{nombree} & \attr{nss} \\
+    \midrule
+    111222 & Ana López & 1 & TurboK & 1 & 1 & Ana López & 111222 \\
+    111222 & Ana López & 2 & TurboP & 2 & 2 &           &        \\
+    444555 & Juan Díaz & 2 &        &   &   &           &        \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+% ==============================================================================
+\section{Álgebra relacional extendida: agrupación y agregación}
+\label{sec:ar-agrupacion}
+% ==============================================================================
+
+Los operadores clásicos vistos hasta ahora no permiten calcular totales, medias ni recuentos sobre conjuntos de tuplas. Para cubrir esa necesidad ---presente de manera directa en las cláusulas \sql{GROUP BY} y las funciones agregadas de SQL---, el álgebra relacional extendida introduce el operador de \textbf{agrupación y agregación} \cite{Connolly05, Silberschatz06, Elmasri02}.
+
+\begin{definicion}[Operador de agrupación y agregación]
+Dada una relación $R$, una lista (posiblemente vacía) de atributos de agrupación $G = \{G_1, \dots, G_k\}$ y una lista de expresiones de funciones de agregación $F = \{f_1(A_1), \dots, f_m(A_m)\}$, el operador
+\[
+  \agrup_{G;\, F}(R)
+\]
+particiona las tuplas de $R$ en grupos que comparten los mismos valores para los atributos de $G$ y calcula, para cada grupo, los valores agregados especificados en $F$. El esquema resultante consta de los atributos $G \cup F$, con una tupla por cada grupo no vacío. Si $G = \emptyset$, toda la relación $R$ forma un único grupo.
+\end{definicion}
+
+Las funciones de agregación habituales son:
+\begin{itemize}
+  \item $\mathrm{COUNT}(A)$ o $\mathrm{COUNT}(*)$: número de valores (o de tuplas) del grupo.
+  \item $\mathrm{SUM}(A)$: suma de los valores de un atributo numérico $A$.
+  \item $\mathrm{AVG}(A)$: media aritmética de los valores de $A$.
+  \item $\mathrm{MIN}(A)$ y $\mathrm{MAX}(A)$: valor mínimo y máximo de $A$ en el grupo.
+\end{itemize}
+
+A diferencia de la proyección estándar, antes de aplicar agregaciones sobre una columna \emph{no} se suprimen duplicados salvo indicación expresa (por ejemplo, $\mathrm{COUNT}(\text{DISTINCT } A)$). Asimismo, si el resultado agregado se usa posteriormente en una condición (por ejemplo, canales con un único abonado), conviene combinar $\agrup$ con $\aren$ y $\asel$.
+
+\begin{ejemplo}[Consultas con agrupación y agregación]
+Sobre la base de datos de la empresa:
+\begin{enumerate}
+  \item \emph{Salario medio y número de empleados por cada departamento:}
+  \[
+    \agrup_{\attr{depno};\; \mathrm{AVG}(\attr{salario}),\, \mathrm{COUNT}(\attr{nss})}(\rel{EMPLEADOS}).
+  \]
+  \item \emph{Total de horas dedicadas a cada proyecto:}
+  \[
+    \agrup_{\attr{proyno};\; \mathrm{SUM}(\attr{horas})}(\rel{TRABAJAR}).
+  \]
+  \item \emph{Salario medio global de toda la plantilla (agrupación sin atributos $G$):}
+  \[
+    \agrup_{;\; \mathrm{AVG}(\attr{salario})}(\rel{EMPLEADOS}).
+  \]
+\end{enumerate}
+\end{ejemplo}
+
+% ==============================================================================
+\section{Metodología de planteamiento y casos prácticos}
+\label{sec:ar-metodologia}
+% ==============================================================================
+
+Traducir un enunciado en lenguaje natural a una expresión algebraica correcta exige descomponer el problema sistemáticamente y verificar su comportamiento sobre instancias de prueba.
+
+\begin{pauta}[Estrategia de construcción y verificación de consultas]
+\begin{enumerate}
+  \item \textbf{Identificar esquema y atributos de salida:} determinar qué atributos deben aparecer al final ($\aproy$) y en qué relaciones residen.
+  \item \textbf{Filtrar lo antes posible:} aplicar $\asel$ sobre las constantes mencionadas en el enunciado antes de efectuar reuniones o productos cartesianos.
+  \item \textbf{Conectar relaciones:} unir las tablas necesarias mediante $\ajoin$ o $\ajoin_{\theta}$, prestando atención a si existen atributos homónimos que no representen claves emparejadas (en cuyo caso debe evitarse la reunión natural directa).
+  \item \textbf{Detectar patrones de negación o cuantificación:}
+  \begin{itemize}
+    \item «Que \emph{no} cumplen $C$» o «que \emph{nunca} han participado en $P$»: usar la diferencia ($A - B$) entre el universo de candidatos y los que sí cumplen $C$ o participan en $P$. No basta con negar la condición en $\asel$ cuando una entidad puede tener múltiples tuplas relacionadas.
+    \item «Que cumplen \emph{todos} los elementos de $S$»: preparar dividendo y divisor con los atributos exactos y aplicar $\adiv$.
+    \item «Al menos dos distintos» o comparaciones entre tuplas de la misma tabla: usar $\aren$ para crear dos copias y reunir con desigualdad en el atributo diferenciador.
+  \end{itemize}
+  \item \textbf{Comprobar sobre una instancia reducida:} construir una base de datos pequeña con casos favorables, casos que incumplen parcialmente y elementos aislados, y evaluar paso a paso la expresión propuesta para confirmar que no devuelve falsos positivos ni omite casos válidos.
+\end{enumerate}
+\end{pauta}
+
+\subsection[Caso práctico 1: gestión académica]{Caso práctico 1: gestión académica\newline (\rel{ALUMNO}, \rel{ASIGNATURA}, \rel{MATRICULA})}
+
+Considérese el esquema:
+\begin{itemize}
+  \item \esqrel{ALUMNO}{\pk{NIA}, \attr{nombre}, \attr{edad}}
+  \item \esqrel{ASIGNATURA}{\pk{codigo}, \attr{nombre}, \attr{titulacion}}
+  \item \esqrel{MATRICULA}{\pk{\fk{NIA}}, \pk{\fk{codigo}}}
+\end{itemize}
+Nótese que tanto \rel{ALUMNO} como \rel{ASIGNATURA} poseen un atributo llamado \attr{nombre}. Si se hiciera $\rel{ALUMNO} \ajoin \rel{MATRICULA} \ajoin \rel{ASIGNATURA}$ directamente, la reunión natural exigiría erróneamente que el nombre del alumno coincidiera con el de la asignatura. Por ello debe renombrarse o proyectarse antes de reunir:
+
+\begin{enumerate}
+  \item \emph{Listar el NIA, nombre y edad de los alumnos matriculados en la asignatura \texttt{'C100'}:}
+  \[
+    \aproy_{\attr{NIA}, \attr{nombre}, \attr{edad}}\bigl(\rel{ALUMNO} \ajoin \asel_{\attr{codigo}=\text{'C100'}}(\rel{MATRICULA})\bigr).
+  \]
+  \item \emph{Listar el NIA, nombre y edad de los alumnos matriculados en asignaturas de \texttt{'Informática'}:}
+  \[
+    \begin{aligned}
+      &\aproy_{\attr{NIA}, \attr{nombre}, \attr{edad}}\Bigl(\rel{ALUMNO} \ajoin \rel{MATRICULA} \\
+      &\qquad \ajoin \aproy_{\attr{codigo}}\bigl(\asel_{\attr{titulacion}=\text{'Informática'}}(\rel{ASIGNATURA})\bigr)\Bigr).
+    \end{aligned}
+  \]
+  \item \emph{Listar el NIA y nombre de los alumnos matriculados en todas las asignaturas de \texttt{'Informática'}:}
+  \[
+    \begin{aligned}
+      &\aproy_{\attr{NIA}, \attr{nombre}}\Bigl(\rel{ALUMNO} \ajoin \\
+      &\qquad \Bigl(\rel{MATRICULA} \adiv \aproy_{\attr{codigo}}\bigl(\asel_{\attr{titulacion}=\text{'Informática'}}(\rel{ASIGNATURA})\bigr)\Bigr)\Bigr).
+    \end{aligned}
+  \]
+  \item \emph{Listar el NIA y nombre de los alumnos que no están matriculados en ninguna asignatura de \texttt{'Informática'}:}
+  \[
+    \begin{aligned}
+      &\aproy_{\attr{NIA}, \attr{nombre}}(\rel{ALUMNO}) \\
+      &\quad - \aproy_{\attr{NIA}, \attr{nombre}}\Bigl(\rel{ALUMNO} \ajoin \rel{MATRICULA} \\
+      &\qquad\qquad \ajoin \aproy_{\attr{codigo}}\bigl(\asel_{\attr{titulacion}=\text{'Informática'}}(\rel{ASIGNATURA})\bigr)\Bigr).
+    \end{aligned}
+  \]
+\end{enumerate}
+
+\subsection{Caso práctico 2: televisión por cable y validación por instancia}
+
+Considérese la base de datos de una operadora de televisión por cable, donde los socios se abonan a canales y también pueden ver otros en pago por visión:
+\begin{itemize}
+  \item \esqrel{SOCIOS}{\pk{cod\_socio}, \attr{nombre}, \attr{apellidos}, \attr{tfno}}
+  \item \esqrel{CANALES}{\pk{cod\_canal}, \attr{nombre}, \attr{categoría}, \attr{precio}}
+  \item \esqrel{ABONADOS}{\pk{\fk{cod\_socio}}, \pk{\fk{cod\_canal}}}
+  \item \esqrel{VISTOS}{\pk{\fk{cod\_socio}}, \pk{\fk{cod\_canal}}, \pk{fecha}}
+\end{itemize}
+
+A continuación se resuelven las seis consultas propuestas sobre este esquema, cuidando de evitar la colisión de nombres en \attr{nombre} entre \rel{SOCIOS} y \rel{CANALES}:
+
+\begin{enumerate}
+  \item[\textbf{a)}] \emph{Canales a los que está abonado el socio «Pedro Alonso»:}
+  \[
+    \rel{CANALES} \ajoin \aproy_{\attr{cod\_canal}}\Bigl(\rel{ABONADOS} \ajoin \asel_{\attr{nombre}=\text{'Pedro'} \land \attr{apellidos}=\text{'Alonso'}}(\rel{SOCIOS})\Bigr).
+  \]
+  \item[\textbf{b)}] \emph{Nombre de los canales que ha visto «Pedro Alonso» a los que NO está abonado:}
+  \[
+    \begin{aligned}
+      S_{PA} &= \aproy_{\attr{cod\_socio}}\bigl(\asel_{\attr{nombre}=\text{'Pedro'} \land \attr{apellidos}=\text{'Alonso'}}(\rel{SOCIOS})\bigr), \\
+      \text{Res}_b &= \aproy_{\attr{nombre}}\Bigl(\rel{CANALES} \ajoin \\
+      &\qquad \bigl(\aproy_{\attr{cod\_canal}}(\rel{VISTOS} \ajoin S_{PA}) - \aproy_{\attr{cod\_canal}}(\rel{ABONADOS} \ajoin S_{PA})\bigr)\Bigr).
+    \end{aligned}
+  \]
+  Nótese que filtrar primero por $S_{PA}$ resulta esencial si existen dos socios homónimos o para aislar correctamente los canales vistos frente a los abonados por ese socio concreto.
+  \item[\textbf{c)}] \emph{Canales que nadie ha visto y a los que nadie está abonado:}
+  \[
+    \rel{CANALES} \ajoin \Bigl(\aproy_{\attr{cod\_canal}}(\rel{CANALES}) - \aproy_{\attr{cod\_canal}}(\rel{VISTOS}) - \aproy_{\attr{cod\_canal}}(\rel{ABONADOS})\Bigr).
+  \]
+  \item[\textbf{d)}] \emph{Nombre y apellidos de los socios abonados a todos los canales y que han visto todos ellos:}
+  \[
+    \begin{aligned}
+      \aproy_{\attr{nombre}, \attr{apellidos}}\Bigl(\rel{SOCIOS} \ajoin \Bigl(&\bigl(\rel{ABONADOS} \adiv \aproy_{\attr{cod\_canal}}(\rel{CANALES})\bigr) \\
+      &\cap \bigl(\aproy_{\attr{cod\_socio}, \attr{cod\_canal}}(\rel{VISTOS}) \adiv \aproy_{\attr{cod\_canal}}(\rel{CANALES})\bigr)\Bigr)\Bigr).
+    \end{aligned}
+  \]
+  \item[\textbf{e)}] \emph{Nombre y apellidos de los socios que han visto todos los canales a los que están abonados:}
+  \[
+    \begin{aligned}
+      \text{NoCumplen} &= \aproy_{\attr{cod\_socio}}\bigl(\rel{ABONADOS} - \aproy_{\attr{cod\_socio}, \attr{cod\_canal}}(\rel{VISTOS})\bigr), \\
+      \text{Res}_e &= \aproy_{\attr{nombre}, \attr{apellidos}}\Bigl(\rel{SOCIOS} \ajoin \bigl(\aproy_{\attr{cod\_socio}}(\rel{SOCIOS}) - \text{NoCumplen}\bigr)\Bigr).
+    \end{aligned}
+  \]
+  (Si se exige además que el socio posea algún abono activo, se reemplaza la proyección sobre \rel{SOCIOS} por $\aproy_{\attr{cod\_socio}}(\rel{ABONADOS})$). Aquí no puede aplicarse división con divisor común porque cada socio tiene abonados canales distintos; la diferencia entre \rel{ABONADOS} y las tuplas vistas detecta los abonos pendientes de visualizar.
+  \item[\textbf{f)}] \emph{Canales que solo tienen un abonado:}
+  \begin{itemize}
+    \item Con álgebra clásica (al menos un abonado menos los que tienen al menos dos abonados distintos):
+    \[
+      \begin{aligned}
+        A_1 &= \aren_{A_1(\attr{s1},\,\attr{c1})}(\rel{ABONADOS}), \qquad A_2 = \aren_{A_2(\attr{s2},\,\attr{c2})}(\rel{ABONADOS}), \\
+        C_{\ge 2} &= \aproy_{\attr{c1}}\bigl(\asel_{\attr{c1}=\attr{c2} \land \attr{s1} \neq \attr{s2}}(A_1 \times A_2)\bigr), \\
+        \text{Res}_f &= \rel{CANALES} \ajoin \bigl(\aproy_{\attr{cod\_canal}}(\rel{ABONADOS}) - C_{\ge 2}\bigr).
+      \end{aligned}
+    \]
+    \item Con el operador extendido de agrupación:
+    \[
+      \begin{aligned}
+        \rel{CANALES} \ajoin \aproy_{\attr{cod\_canal}}\Bigl(&\asel_{\attr{num}=1}\bigl(\aren_{R(\attr{cod\_canal},\,\attr{num})}( \\
+        &\quad \agrup_{\attr{cod\_canal};\; \mathrm{COUNT}(\attr{cod\_socio})}(\rel{ABONADOS}))\bigr)\Bigr).
+      \end{aligned}
+    \]
+  \end{itemize}
+\end{enumerate}
+
+Para ilustrar la pauta metodológica de validación por instancia de prueba, la tabla~\ref{tab:ar-instancia-cable} recoge los datos de comprobación empleados para contrastar los apartados \textbf{c)}, \textbf{d)} y \textbf{e)}:
+\begin{itemize}
+  \item En la \textbf{instancia 1} (para el apartado \textbf{c}), los canales \texttt{C1..C4} aparecen en \rel{ABONADOS} o en \rel{VISTOS} (por ejemplo, \texttt{C3} fue visto pero no abonado, y \texttt{C4} abonado pero no visto), de modo que únicamente \texttt{C5} queda fuera de ambas relaciones y es devuelto por la consulta.
+  \item En la \textbf{instancia 2} (para los apartados \textbf{d} y \textbf{e}), el socio \texttt{S1} (Pedro Alonso) está abonado a todos los canales \texttt{C1..C5} y los ha visto todos; el socio \texttt{S2} (Luis Torres) solo está abonado a \texttt{C1} y \texttt{C2} y ha visto \texttt{C1} (en dos fechas distintas) y \texttt{C2}; y \texttt{S3} (Ana Vega) está abonada a \texttt{C1} pero no lo ha visto. En consecuencia, la consulta \textbf{d)} devuelve exclusivamente a \texttt{Pedro Alonso}, mientras que \textbf{e)} (sobre socios con algún abono) devuelve a \texttt{Pedro Alonso} y \texttt{Luis Torres} (y también a \texttt{S4}, \texttt{S5} si se parte del universo total de \rel{SOCIOS}, pues por vacuidad no incumplen ningún abono; de ahí la importancia de comprobar este caso límite en la instancia).
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Instancias de validación para el caso de televisión por cable (apartados c, d y e).}
+  \label{tab:ar-instancia-cable}
+  {\footnotesize
+  \begin{tabularx}{\textwidth}{@{}lX@{\hspace{0.8em}}lX@{\hspace{0.8em}}llX@{}}
+    \toprule
+    \multicolumn{2}{c}{\rel{CANALES} / \rel{SOCIOS}} &
+    \multicolumn{2}{c}{\rel{ABONADOS} (Inst.\ 1 / Inst.\ 2)} &
+    \multicolumn{3}{c}{\rel{VISTOS} (Inst.\ 1 / Inst.\ 2)} \\
+    \cmidrule(r){1-2} \cmidrule(lr){3-4} \cmidrule(l){5-7}
+    \attr{cod} & \attr{nombre} & \attr{cod\_socio} & \attr{cod\_canal} & \attr{cod\_socio} & \attr{cod\_canal} & \attr{fecha} \\
+    \midrule
+    C1..C5 & Canal 1..5 & S1 & C1, C2, C4 (Inst.\ 2: C1..C5) & S1 & C1, C2, C3 & 01/01--03/01/2012 \\
+    S1 & Pedro Alonso & S2 & C1, C2 & S1 (Inst.\ 2) & C4, C5 & 04/01/2012 \\
+    S2 & Luis Torres & S3 (Inst.\ 2) & C1 & S2 & C1 (2 veces), C2 & 01/01--02/02/2012 \\
+    S3..S5 & Ana V., Luis M., Pedro S. & & & & & \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\subsection{Caso práctico 3: patrones recurrentes en otros esquemas}
+
+Para completar el repertorio de patrones de diseño de consultas, conviene analizar tres técnicas adicionales sobre los esquemas restantes del boletín de ejercicios:
+
+\begin{enumerate}
+  \item \textbf{Autorreunión para valores distintos:} en el esquema de teatro \esqrel{PROGRAMA}{\attr{obra}, \attr{compañía}, \attr{fecha\_actuación}} y \esqrel{PIEZA}{\attr{obra}, \attr{compañía}, \attr{director}, \attr{autor}, \attr{adaptación}}, para obtener las compañías que han representado dos obras distintas en la misma fecha se crean dos copias $P_1 = \aren_{P_1(\attr{o1},\attr{c1},\attr{f1})}(\rel{PROGRAMA})$ y $P_2 = \aren_{P_2(\attr{o2},\attr{c2},\attr{f2})}(\rel{PROGRAMA})$ y se expresa:
+  \[
+    \aproy_{\attr{c1}}\bigl(\asel_{\attr{c1}=\attr{c2} \land \attr{f1}=\attr{f2} \land \attr{o1}\neq\attr{o2}}(P_1 \times P_2)\bigr).
+  \]
+  De forma análoga, en la base de datos de productos y reclamaciones, detectar reclamaciones de un mismo cliente en la misma fecha sobre productos distintos emplea una autorreunión sobre \rel{RECLAMACION} con igualdad en \attr{cliente} y \attr{fecha}, y desigualdad en \attr{producto}.
+
+  \item \textbf{Pertenencia cruzada de roles:} en el mismo esquema teatral, para hallar las piezas cuyo director también es autor de alguna pieza (aunque no sea la misma que dirige), se proyecta el conjunto de autores y se reúne con el atributo \attr{director}:
+  \[
+    \rel{PIEZA} \ajoin_{\attr{director}=\attr{autor\_ref}} \aren_{A(\attr{autor\_ref})}\bigl(\aproy_{\attr{autor}}(\rel{PIEZA})\bigr).
+  \]
+
+  \item \textbf{Cuantificación universal filtrada:} en el esquema de encuestas, para hallar las preguntas cuya respuesta ha sido unánimemente \texttt{'NS/NC'}, se seleccionan primero las respuestas con dicho valor, se proyectan sobre pregunta y encuesta, y se dividen entre el conjunto total de encuestas:
+  \[
+    \begin{aligned}
+      \rel{PREGUNTA} \ajoin \Bigl(&\aproy_{\attr{nro\_pregunta}, \attr{nro\_encuesta}}\bigl(\asel_{\attr{valor}=\text{'NS/NC'}}(\rel{RESPUESTA})\bigr) \\
+      &\adiv \aproy_{\attr{nro\_encuesta}}(\rel{ENCUESTA})\Bigr).
+    \end{aligned}
+  \]
+\end{enumerate}
