@@ -106,7 +106,7 @@ Todas las consultas DML sobre la base de datos `EMPLEADOS` (47 filas cargadas si
 
 </details>
 
-_Última validación automática: `2026-12-01 20:44 UTC` · Commit `local`_
+_Última validación automática: `2026-12-01 20:46 UTC` · Commit `9557fc4`_
 <!-- SQL-REPORT-END -->
 
 ---
