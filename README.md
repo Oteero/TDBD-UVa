@@ -102,7 +102,7 @@ Para comprobar determinísticamente que cada consulta y restricción del temario
 
 </details>
 
-_Última validación automática: `2026-12-01 20:44 UTC` · Commit `local`_
+_Última validación automática: `2026-12-01 20:46 UTC` · Commit `9557fc4`_
 <!-- SQL-REPORT-END -->
 
 ---
