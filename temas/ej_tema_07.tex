@@ -1,0 +1,1440 @@
+\chapter{El Lenguaje de Consulta SQL}
+
+Este capítulo recoge la resolución íntegra de los boletines de Definición de Datos (DDL 1--4), las cuatro sesiones de Manipulación de Datos (DML sobre el esquema \rel{EMPLEADOS}) y los guiones introductorios de disparadores (\emph{triggers}) en dialecto \textbf{Oracle SQL}.
+
+% ==============================================================================
+\section{Ejercicios de Definición de Datos (DDL 1--4)}
+% ==============================================================================
+
+\subsection{Boletín 1: Creación de tablas, restricciones, transacciones, vistas y triggers (\texttt{ej1SQLDDL})}
+
+\begin{enunciado}[Boletín 1 --- Esquema base]
+Sean tres tablas: \esqrel{EMPLEADOS1}{NSS, salario, depno}, \esqrel{LOCALIZACIONES1}{depno, ciudad} y \esqrel{DEPARTAMENTOS1}{depno, nombre}, con los dominios:
+\begin{itemize}
+  \item \attr{EMPLEADOS1.NSS}: cadena de caracteres de longitud 9.
+  \item \attr{EMPLEADOS1.salario}: número con dos posiciones decimales.
+  \item \attr{EMPLEADOS1.depno}, \attr{LOCALIZACIONES1.depno}, \attr{DEPARTAMENTOS1.depno}: entero de dos posiciones.
+  \item \attr{LOCALIZACIONES1.ciudad}: cadena de longitud máxima 300 caracteres.
+  \item \attr{DEPARTAMENTOS1.nombre}: cadena de longitud máxima 20 caracteres.
+\end{itemize}
+Restricciones de integridad referencial: \attr{EMPLEADOS1.depno} referencia a \attr{DEPARTAMENTOS1.depno} y \attr{LOCALIZACIONES1.depno} referencia a \attr{DEPARTAMENTOS1.depno}.
+\end{enunciado}
+
+\begin{enunciado}[Boletín 1 --- Tareas 1 y 2: Tablas sin restricciones e inserciones]
+\textbf{1.} Crear las tres tablas \rel{EMPLEADOS1}, \rel{DEPARTAMENTOS1} y \rel{LOCALIZACIONES1} sin ninguna restricción.\\
+\textbf{2.} Realizar las inserciones \sql{INSERT INTO EMPLEADOS1 VALUES (123456789, 1100, 12)}, \sql{(987654321, 1200, 1)} y \sql{(123456789, 1100, 12)}. Razonar si los valores introducidos son coherentes.
+\end{enunciado}
+
+\begin{solucion}
+Para \attr{NSS} se emplea \sql{VARCHAR2(9)} (al igual que en \texttt{c.base.sql}; alternativamente podría usarse \sql{CHAR(9)} para longitud fija). Para \attr{salario} se usa \sql{NUMBER(8,2)}.
+
+\begin{sqlcode}[caption={Tarea 1 y 2: Creación sin restricciones e inserción de prueba}]
+-- Tarea 1: creación sin restricciones
+CREATE TABLE EMPLEADOS1 (
+    nss     VARCHAR2(9),
+    salario NUMBER(8,2),
+    depno   NUMBER(2)
+);
+
+CREATE TABLE DEPARTAMENTOS1 (
+    depno  NUMBER(2),
+    nombre VARCHAR2(20)
+);
+
+CREATE TABLE LOCALIZACIONES1 (
+    depno  NUMBER(2),
+    ciudad VARCHAR2(300)
+);
+
+-- Tarea 2: inserciones (Oracle convierte implícitamente los enteros a VARCHAR2)
+INSERT INTO EMPLEADOS1 VALUES ('123456789', 1100, 12);
+INSERT INTO EMPLEADOS1 VALUES ('987654321', 1200, 1);
+INSERT INTO EMPLEADOS1 VALUES ('123456789', 1100, 12);
+\end{sqlcode}
+
+\textbf{Razonamiento (Tarea 2):} Al no existir restricciones de clave primaria ni de clave ajena, Oracle permite ejecutar las tres inserciones sin error. Sin embargo, los datos introducidos \textbf{no son coherentes}:
+\begin{enumerate}
+  \item Se viola la \textbf{integridad de entidad/unicidad}: el empleado con \attr{nss} \sql{'123456789'} aparece duplicado exactamente con los mismos valores.
+  \item Se viola la \textbf{integridad referencial}: los empleados se asignan a los departamentos \sql{12} y \sql{1} cuando \rel{DEPARTAMENTOS1} está todavía vacía.
+\end{enumerate}
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tarea 3: Recreación con claves primarias y ajenas]
+Eliminar las tablas y crearlas de nuevo definiendo las claves primarias y ajenas. Probar de nuevo las inserciones de la tarea 2 y comparar el comportamiento del SGBD.
+\end{enunciado}
+
+\begin{solucion}
+Primero debe crearse \rel{DEPARTAMENTOS1} (tabla referenciada) o añadir las claves ajenas mediante \sql{ALTER TABLE}.
+
+\begin{sqlcode}[caption={Tarea 3: Recreación con restricciones PK y FK}]
+DROP TABLE EMPLEADOS1 CASCADE CONSTRAINTS;
+DROP TABLE LOCALIZACIONES1 CASCADE CONSTRAINTS;
+DROP TABLE DEPARTAMENTOS1 CASCADE CONSTRAINTS;
+
+CREATE TABLE DEPARTAMENTOS1 (
+    depno  NUMBER(2),
+    nombre VARCHAR2(20),
+    CONSTRAINT dep1_pk PRIMARY KEY (depno)
+);
+
+CREATE TABLE EMPLEADOS1 (
+    nss     VARCHAR2(9),
+    salario NUMBER(8,2),
+    depno   NUMBER(2),
+    CONSTRAINT emp1_pk PRIMARY KEY (nss),
+    CONSTRAINT emp1_dep_fk FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno)
+);
+
+CREATE TABLE LOCALIZACIONES1 (
+    depno  NUMBER(2),
+    ciudad VARCHAR2(300),
+    CONSTRAINT loc1_pk PRIMARY KEY (depno, ciudad),
+    CONSTRAINT loc1_dep_fk FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno)
+);
+\end{sqlcode}
+
+\textbf{Comportamiento al reintentar la tarea 2:} Todas las inserciones \textbf{fallan} con el error de Oracle \texttt{ORA-02291: integrity constraint (EMP1\_DEP\_FK) violated - parent key not found}, porque aún no existen los departamentos \sql{12} ni \sql{1} en \rel{DEPARTAMENTOS1}. Incluso si existiera el departamento \sql{12}, la tercera inserción volvería a fallar con \texttt{ORA-00001: unique constraint (EMP1\_PK) violated} por intentar duplicar el \attr{nss} \sql{'123456789'}.
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tareas 4 y 5: Orden de inserción e integridad referencial]
+\textbf{4.} Insertar departamentos 1 (\sql{'Personal'}) y 2 (\sql{'Producción'}) y luego empleados \sql{111222333} (depno 1) y \sql{333222111} (depno 2). Comprobar si hay errores.\\
+\textbf{5.} Insertar primero empleados \sql{111222444} (depno 3) y \sql{333222999} (depno 4) y después departamentos 3 (\sql{'Ventas'}) y 4 (\sql{'Compras'}). Comprobar errores y plantear solución.
+\end{enunciado}
+
+\begin{solucion}
+\begin{sqlcode}[caption={Tareas 4 y 5: Inserciones en orden válido e inválido}]
+-- Tarea 4: se ejecuta SIN errores porque primero se insertan los padres
+INSERT INTO DEPARTAMENTOS1 VALUES (1, 'Personal');
+INSERT INTO DEPARTAMENTOS1 VALUES (2, 'Producción');
+INSERT INTO EMPLEADOS1 VALUES ('111222333', 1100, 1);
+INSERT INTO EMPLEADOS1 VALUES ('333222111', 1200, 2);
+
+-- Tarea 5 (en este orden FALLA en las dos primeras sentencias):
+-- INSERT INTO EMPLEADOS1 VALUES ('111222444', 1100, 3); -- ORA-02291
+-- INSERT INTO EMPLEADOS1 VALUES ('333222999', 1200, 4); -- ORA-02291
+-- Solución 1: invertir el orden (insertar antes los departamentos padre)
+INSERT INTO DEPARTAMENTOS1 VALUES (3, 'Ventas');
+INSERT INTO DEPARTAMENTOS1 VALUES (4, 'Compras');
+INSERT INTO EMPLEADOS1 VALUES ('111222444', 1100, 3);
+INSERT INTO EMPLEADOS1 VALUES ('333222999', 1200, 4);
+\end{sqlcode}
+
+\textbf{Explicación y alternativa:} En la tarea 4 no hay errores porque cuando se insertan los empleados, las tuplas padre (\sql{depno} 1 y 2) ya existen. En la tarea 5, las dos inserciones de empleados fallan (\texttt{ORA-02291}) porque los departamentos 3 y 4 todavía no existen. Existen dos soluciones:
+\begin{enumerate}
+  \item \textbf{Invertir el orden de inserción} (primero \rel{DEPARTAMENTOS1} y después \rel{EMPLEADOS1}), como en el código anterior.
+  \item \textbf{Diferir la restricción} mediante \sql{DEFERRABLE INITIALLY DEFERRED} en \attr{emp1\_dep\_fk}, de modo que Oracle posponga la comprobación de integridad referencial hasta el \sql{COMMIT}.
+\end{enumerate}
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tarea 6: Pruebas de actualización y borrado]
+Probar y razonar qué ocurre con:
+\begin{enumerate}
+  \item \sql{UPDATE EMPLEADOS1 SET DEPNO=20 WHERE NSS='111222333';}
+  \item \sql{UPDATE DEPARTAMENTOS1 SET DEPNO=5 WHERE DEPNO=1;}
+  \item \sql{DELETE FROM EMPLEADOS1 WHERE DEPNO=1;}
+  \item \sql{UPDATE DEPARTAMENTOS1 SET DEPNO=5 WHERE DEPNO=1;}
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\begin{enumerate}
+  \item \textbf{Falla (\texttt{ORA-02291}):} No existe ningún departamento con \sql{depno = 20} en \rel{DEPARTAMENTOS1}.
+  \item \textbf{Falla (\texttt{ORA-02292: child record found}):} Existe al menos un empleado en \rel{EMPLEADOS1} (\sql{'111222333'}) que referencia a \sql{depno = 1}. Con la política por defecto (\sql{NO ACTION}), Oracle impide modificar o borrar la clave padre mientras existan registros hijos.
+  \item \textbf{Tiene éxito:} Elimina al empleado \sql{'111222333'} de \rel{EMPLEADOS1}. Al borrar registros de la tabla hija no se viola ninguna FK saliente.
+  \item \textbf{Ahora tiene éxito:} Como ya no quedan filas en \rel{EMPLEADOS1} (ni en \rel{LOCALIZACIONES1}) que referencien al departamento \sql{1}, \rel{DEPARTAMENTOS1} puede actualizar su clave primaria a \sql{5}.
+\end{enumerate}
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tareas 7, 8 y 9: Políticas de integridad referencial y restricciones \sql{CHECK}]
+\textbf{7.} Modificar las restricciones de integridad referencial para: (a) eliminar en cascada los empleados de departamentos eliminados; (b) actualizar en cascada los empleados de departamentos actualizados; (c) asignar a nulo el departamento cuando éste desaparezca.\\
+\textbf{8.} Probar de nuevo las actualizaciones que previamente fallaron.\\
+\textbf{9.} Añadir a \rel{EMPLEADOS1} una restricción que verifique que el salario es siempre $\ge 1000$ y que \attr{depno} toma valores en $[1, 10]$.
+\end{enunciado}
+
+\begin{solucion}
+\begin{aviso}[Particularidad de Oracle sobre \sql{ON UPDATE CASCADE}]
+Las cláusulas \sql{ON DELETE CASCADE} y \sql{ON DELETE SET NULL} son mutuamente excluyentes sobre una misma clave ajena (definen dos comportamientos distintos para un mismo \sql{DELETE} en la tabla padre). Además, \textbf{Oracle SQL no soporta la cláusula \sql{ON UPDATE CASCADE}} del estándar SQL-92 de forma declarativa en \sql{FOREIGN KEY}. Para emularla en Oracle debe declararse la FK como \sql{DEFERRABLE INITIALLY DEFERRED} y crear un disparador \sql{AFTER UPDATE OF depno ON DEPARTAMENTOS1 FOR EACH ROW}.
+\end{aviso}
+
+\begin{sqlcode}[caption={Tareas 7, 8 y 9: Políticas de FK, emulación de cascada en UPDATE y CHECK}]
+-- 7a) Eliminar en cascada (y hacemos la FK diferible para soportar 7b)
+ALTER TABLE EMPLEADOS1 DROP CONSTRAINT emp1_dep_fk;
+ALTER TABLE EMPLEADOS1 ADD CONSTRAINT emp1_dep_fk
+    FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno)
+    ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+-- 7b) Emulación en Oracle de ON UPDATE CASCADE mediante trigger
+CREATE OR REPLACE TRIGGER trg_emp1_upd_dep
+AFTER UPDATE OF depno ON DEPARTAMENTOS1
+FOR EACH ROW
+BEGIN
+    UPDATE EMPLEADOS1
+       SET depno = :NEW.depno
+     WHERE depno = :OLD.depno;
+END;
+/
+
+-- 7c) Alternativa para asignar a NULL al borrar el departamento
+-- (Sustituiría a 7a sobre la misma restricción emp1_dep_fk)
+ALTER TABLE EMPLEADOS1 DROP CONSTRAINT emp1_dep_fk;
+ALTER TABLE EMPLEADOS1 ADD CONSTRAINT emp1_dep_fk
+    FOREIGN KEY (depno) REFERENCES DEPARTAMENTOS1(depno)
+    ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
+
+-- 8) Reintento de las operaciones fallidas de la tarea 6:
+-- UPDATE EMPLEADOS1 SET depno = 20 WHERE nss = '333222111'; -> SIGUE FALLANDO (20 no existe)
+UPDATE DEPARTAMENTOS1 SET depno = 6 WHERE depno = 2;
+-- Ahora FUNCIONA gracias al trigger + FK diferible (propaga 6 al empleado 333222111).
+COMMIT;
+
+-- 9) Restricciones CHECK sobre salario y depno
+ALTER TABLE EMPLEADOS1 ADD (
+    CONSTRAINT emp1_sal_chk CHECK (salario >= 1000),
+    CONSTRAINT emp1_dep_chk CHECK (depno BETWEEN 1 AND 10)
+);
+\end{sqlcode}
+
+\textbf{Observaciones sobre las tareas 8 y 9:}
+\begin{itemize}
+  \item La asignación \sql{SET depno = 20} en \rel{EMPLEADOS1} \textbf{sigue fallando} (\texttt{ORA-02291}), porque las acciones \sql{CASCADE} y \sql{SET NULL} solo reaccionan ante cambios en la tabla padre; nunca permiten introducir en la tabla hija una referencia inexistente. Además, tras añadir \attr{emp1\_dep\_chk}, también violaría el rango $[1, 10]$.
+  \item En SQL con lógica trivaluada, si \sql{ON DELETE SET NULL} deja \attr{depno} a \sql{NULL}, la restricción \sql{CHECK (depno BETWEEN 1 AND 10)} evalúa a \texttt{UNKNOWN} y permite la tupla sin conflicto.
+\end{itemize}
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tareas 10 a 14: Control transaccional (\sql{COMMIT} y \sql{ROLLBACK})]
+\textbf{10.} Confirmar los cambios con \sql{COMMIT;}.\\
+\textbf{11.} Insertar en \rel{LOCALIZACIONES1} la tupla \sql{(1, 'Valladolid')}.\\
+\textbf{12.} Consultar \rel{LOCALIZACIONES1}.\\
+\textbf{13.} Ejecutar \sql{ROLLBACK;}.\\
+\textbf{14.} Consultar de nuevo \rel{LOCALIZACIONES1} y \rel{EMPLEADOS1}, y razonar los resultados.
+\end{enunciado}
+
+\begin{solucion}
+\begin{sqlcode}[caption={Tareas 10--14: Confirmación y reversión de transacciones}]
+COMMIT; -- Tarea 10
+
+-- Nota: si en la tarea 6 se cambió depno=1 por depno=5, usar depno=5 o
+-- haber restaurado el departamento 1 para respetar loc1_dep_fk.
+INSERT INTO LOCALIZACIONES1 VALUES (1, 'Valladolid'); -- Tarea 11
+SELECT * FROM LOCALIZACIONES1;                       -- Tarea 12: muestra (1, 'Valladolid')
+ROLLBACK;                                            -- Tarea 13
+SELECT * FROM LOCALIZACIONES1;                       -- Tarea 14: 0 filas
+SELECT * FROM EMPLEADOS1;                            -- Tarea 14: conserva los datos previos
+\end{sqlcode}
+
+\textbf{Razonamiento:} El \sql{COMMIT} de la tarea 10 consolida permanentemente en la base de datos todos los cambios previos en \rel{DEPARTAMENTOS1} y \rel{EMPLEADOS1}, abriendo una nueva transacción. El \sql{INSERT} de la tarea 11 es visible dentro de la propia sesión en la tarea 12, pero aún no está confirmado. El \sql{ROLLBACK} de la tarea 13 deshace únicamente la transacción en curso (la inserción en \rel{LOCALIZACIONES1}), dejando intactos los datos confirmados previamente en \rel{EMPLEADOS1}.
+\end{solucion}
+
+\begin{enunciado}[Boletín 1 --- Tareas 15, 16, 17 y 18: Vistas y trigger \sql{INSTEAD OF}]
+\textbf{15.} Crear una vista \rel{EMP\_DEP1(NSS, salario)} con los empleados del departamento 1.\\
+\textbf{16.} Insertar mediante la vista: \sql{INSERT INTO EMP\_DEP1 VALUES (456789123, 'Juan Pons');}. Comprobar \rel{EMPLEADOS1}. ¿Es correcto?\\
+\textbf{17.} Eliminar la vista, recrearla como \rel{EMP\_DEP1(NSS, departamento)} y repetir la inserción de forma coherente.\\
+\textbf{18.} Crear de nuevo la vista de la tarea 15 y un trigger para que al insertar en la vista se asigne automáticamente \sql{depno=1} en \rel{EMPLEADOS1}. Probar de nuevo la inserción.
+\end{enunciado}
+
+\begin{solucion}
+\begin{nota}[Ambigüedades detectadas en las tareas 16, 17 y 18]
+El enunciado original arrastra dos erratas de redacción: (1) la tabla \rel{EMPLEADOS1} definida al inicio del boletín solo posee las columnas \attr{nss}, \attr{salario} y \attr{depno} (no existe columna \attr{nombre}), por lo que el literal \sql{'Juan Pons'} en el segundo campo falla por tipo incompatible con \attr{salario} en la tarea 16 y carece de columna en la tarea 17; (2) en la tarea 18, las referencias «ejercicio 10» y «ejercicio 9» aluden en realidad a la vista de la \textbf{tarea 15} y a la inserción de la \textbf{tarea 16} (con un salario numérico válido).
+\end{nota}
+
+\begin{sqlcode}[caption={Tareas 15--18: Vistas y disparador INSTEAD OF en Oracle}]
+-- Tarea 15
+CREATE OR REPLACE VIEW EMP_DEP1 (NSS, salario) AS
+SELECT nss, salario
+  FROM EMPLEADOS1
+ WHERE depno = 1;
+
+-- Tarea 16: falla con ORA-01722 (invalid number) porque 'Juan Pons' no es NUMBER.
+-- INSERT INTO EMP_DEP1 VALUES ('456789123', 'Juan Pons');
+-- Incluso con salario válido: INSERT INTO EMP_DEP1 VALUES ('456789123', 1500);
+-- se insertaría en EMPLEADOS1 con depno = NULL (no pertenecería al dpto. 1).
+
+-- Tarea 17: recreación con (NSS, departamento)
+DROP VIEW EMP_DEP1;
+CREATE VIEW EMP_DEP1 (NSS, departamento) AS
+SELECT nss, depno
+  FROM EMPLEADOS1
+ WHERE depno = 1;
+
+-- Inserción coherente con la definición de la vista (asumiendo depno=1 existente):
+INSERT INTO EMP_DEP1 VALUES ('456789123', 1);
+-- En EMPLEADOS1 queda ('456789123', NULL, 1): tiene depno=1 pero salario=NULL.
+
+-- Tarea 18: vista (NSS, salario) + trigger INSTEAD OF INSERT
+CREATE OR REPLACE VIEW EMP_DEP1 (NSS, salario) AS
+SELECT nss, salario
+  FROM EMPLEADOS1
+ WHERE depno = 1;
+
+CREATE OR REPLACE TRIGGER trg_ins_emp_dep1
+INSTEAD OF INSERT ON EMP_DEP1
+FOR EACH ROW
+BEGIN
+    INSERT INTO EMPLEADOS1 (nss, salario, depno)
+    VALUES (:NEW.NSS, :NEW.salario, 1);
+END;
+/
+
+-- Prueba con datos válidos coherentes con (NSS, salario):
+INSERT INTO EMP_DEP1 VALUES ('789456123', 1500);
+SELECT * FROM EMPLEADOS1;
+\end{sqlcode}
+
+Con el disparador \sql{INSTEAD OF INSERT}, la inserción en \rel{EMP\_DEP1} redirige la operación hacia \rel{EMPLEADOS1} fijando \sql{depno = 1}, de forma que la tupla sí pertenece al departamento 1 y resulta visible a través de la vista.
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Boletín 2: Vistas y permisos (\texttt{ej2SQLDDL})}
+
+\begin{enunciado}[Boletín 2 --- Tareas 1 a 8: Concesión y revocación de privilegios sobre vistas]
+Partiendo de las tablas \rel{EMPLEADOS1}, \rel{LOCALIZACIONES1} y \rel{DEPARTAMENTOS1} del Boletín 1 (propiedad de \texttt{usuarioA}) y un compañero (\texttt{usuarioB}):
+\begin{enumerate}
+  \item Conceder al compañero permisos para leer \rel{DEPARTAMENTOS1} y para leer y escribir en \rel{EMPLEADOS1}.
+  \item Desde la cuenta del compañero, crear la vista \rel{EMP\_DEPTO}(\attr{NSS}, \attr{salario}, \attr{depno}, \attr{nombre}, \attr{ciudad}). Comprobar errores y corregir permisos si es necesario.
+  \item Consultar \sql{SELECT * FROM EMP\_DEPTO;}. Comprobar errores y necesidad de permisos.
+  \item Insertar mediante la vista: \sql{INSERT INTO EMP\_DEPTO VALUES ('555666777', 1100, 4, 'Compras', 'Valladolid');}. Razonar errores.
+  \item Crear una nueva vista \rel{SALARIOS(NSS, salario)} con el NSS y salario de cada empleado.
+  \item Obtener el salario medio de la empresa usando \rel{SALARIOS}.
+  \item Desde la cuenta propietaria, revocar todos los permisos sobre \rel{EMPLEADOS1} al compañero.
+  \item Repetir la consulta del paso 6.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+A continuación se detalla cada paso indicando el usuario que ejecuta la sentencia (asumimos que \texttt{usuarioB} posee el privilegio de sistema \sql{CREATE VIEW} y que los privilegios sobre tablas se conceden directamente, no mediante roles, como exige Oracle para crear vistas sobre objetos ajenos):
+
+\begin{sqlcode}[caption={Boletín 2: Secuencia completa de permisos, vistas y revocación}]
+-- [1] Ejecuta usuarioA (propietario de las tablas base)
+GRANT SELECT ON DEPARTAMENTOS1 TO usuarioB;
+GRANT SELECT, INSERT, UPDATE, DELETE ON EMPLEADOS1 TO usuarioB;
+
+-- [2] Ejecuta usuarioB
+CREATE VIEW EMP_DEPTO (NSS, salario, depno, nombre, ciudad) AS
+SELECT e.nss, e.salario, d.depno, d.nombre, l.ciudad
+  FROM usuarioA.EMPLEADOS1 e
+  JOIN usuarioA.DEPARTAMENTOS1 d  ON e.depno = d.depno
+  JOIN usuarioA.LOCALIZACIONES1 l ON d.depno = l.depno;
+-- ERROR en el primer intento: ORA-00942: table or view does not exist
+-- (usuarioB no tiene privilegio SELECT sobre usuarioA.LOCALIZACIONES1).
+
+-- Corrección desde usuarioA:
+GRANT SELECT ON LOCALIZACIONES1 TO usuarioB;
+-- Tras este GRANT, la creación de EMP_DEPTO en usuarioB tiene éxito.
+
+-- [3] Ejecuta usuarioB
+SELECT * FROM EMP_DEPTO;
+-- Funciona correctamente tras el GRANT de SELECT sobre LOCALIZACIONES1.
+-- No son necesarios permisos adicionales porque las vistas en Oracle se
+-- ejecutan con los privilegios del propietario de la vista (usuarioB).
+
+-- [4] Ejecuta usuarioB
+INSERT INTO EMP_DEPTO VALUES ('555666777', 1100, 4, 'Compras', 'Valladolid');
+-- ERROR: ORA-01779: cannot modify a column which maps to a non key-preserved table
+-- (y en general ORA-01776: no se pueden modificar varias tablas base a la vez).
+
+-- [5] Ejecuta usuarioB
+CREATE VIEW SALARIOS (NSS, salario) AS
+SELECT nss, salario
+  FROM usuarioA.EMPLEADOS1;
+
+-- [6] Ejecuta usuarioB
+SELECT AVG(salario) AS salario_medio
+  FROM SALARIOS;
+
+-- [7] Ejecuta usuarioA
+REVOKE ALL ON EMPLEADOS1 FROM usuarioB;
+
+-- [8] Ejecuta usuarioB
+SELECT AVG(salario) AS salario_medio
+  FROM SALARIOS;
+-- ERROR: ORA-04063: view "USUARIOB.SALARIOS" has errors
+\end{sqlcode}
+
+\textbf{Razonamiento de los errores observados:}
+\begin{itemize}
+  \item \textbf{Paso 2:} Falla inicialmente porque la vista consulta tres tablas de \texttt{usuarioA}, pero solo se habían otorgado permisos sobre dos; faltaba \sql{SELECT} sobre \rel{LOCALIZACIONES1}.
+  \item \textbf{Paso 4:} Una vista de reunión (\emph{join view}) en Oracle solo admite modificaciones sobre columnas de una única tabla con clave preservada (\emph{key-preserved table}). Aquí se intenta insertar simultáneamente atributos de tres tablas distintas (\rel{EMPLEADOS1}, \rel{DEPARTAMENTOS1} y \rel{LOCALIZACIONES1}), y además ni \rel{DEPARTAMENTOS1} ni \rel{LOCALIZACIONES1} preservan clave en la reunión múltiple (y \texttt{usuarioB} tampoco posee permiso \sql{INSERT} sobre ellas).
+  \item \textbf{Paso 8:} En Oracle las vistas almacenan su definición y dependen dinámicamente de los privilegios de su creador sobre las tablas base. Al revocar \sql{SELECT} sobre \rel{EMPLEADOS1}, la vista \rel{SALARIOS} pasa a estado \texttt{INVALID} y cualquier consulta sobre ella falla con \texttt{ORA-04063}.
+\end{itemize}
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Boletín 3: Vistas actualizables y triggers (\texttt{ej3SQLDDL})}
+
+\begin{enunciado}[Boletín 3 --- Ejercicio 1 (Elmasri 8.19): Operaciones sobre \rel{RESUMEN\_DEPTO}]
+Dada la vista:
+\begin{sqlcode}
+CREATE VIEW RESUMEN_DEPTO (NRO, T_EMP, S_TOTAL, S_MEDIO) AS
+SELECT DEPNO, COUNT(*), SUM(SALARIO), AVG(SALARIO)
+  FROM EMPLEADO
+ GROUP BY DEPNO;
+\end{sqlcode}
+Indicar qué operaciones están permitidas y razonar por qué:
+\textbf{a)} \sql{SELECT * FROM RESUMEN\_DEPTO;} \quad
+\textbf{b)} \sql{SELECT NRO, T\_EMP FROM RESUMEN\_DEPTO WHERE S\_TOTAL > 100000;} \quad
+\textbf{c)} \sql{SELECT NRO, S\_MEDIO FROM RESUMEN\_DEPTO WHERE T\_EMP > (SELECT T\_EMP FROM RESUMEN\_DEPTO WHERE NRO = 4);} \quad
+\textbf{d)} \sql{UPDATE RESUMEN\_DEPTO SET NRO = 3 WHERE NRO = 4;} \quad
+\textbf{e)} \sql{DELETE FROM RESUMEN\_DEPTO WHERE T\_EMP > 4;}
+\end{enunciado}
+
+\begin{solucion}
+\begin{itemize}
+  \item \textbf{a) Permitida:} Consulta simple de lectura que proyecta todas las columnas definidas en la vista.
+  \item \textbf{b) Permitida:} Consulta de lectura que filtra grupos (\sql{S\_TOTAL > 100000}, traducido internamente a \sql{HAVING SUM(SALARIO) > 100000}) y proyecta dos columnas de la vista.
+  \item \textbf{c) Permitida:} Consulta de lectura válida con subconsulta escalar sobre la misma vista (asumiendo que \sql{NRO = 4} devuelve como máximo una fila, lo cual garantiza la cláusula \sql{GROUP BY DEPNO}).
+  \item \textbf{d) NO permitida (\texttt{ORA-01732}):} La vista emplea \sql{GROUP BY} y funciones de agregación (\sql{COUNT}, \sql{SUM}, \sql{AVG}). Cada fila de la vista resume un conjunto variable de tuplas de \rel{EMPLEADO}, por lo que no existe una correspondencia biunívoca con las filas base; tanto el estándar SQL como Oracle prohíben el \sql{UPDATE} directo sobre vistas agrupadas.
+  \item \textbf{e) NO permitida (\texttt{ORA-01732}):} Por la misma razón anterior, una vista definida con \sql{GROUP BY} y agregados no es actualizable para \sql{DELETE} (ni \sql{INSERT}) sin un disparador \sql{INSTEAD OF}.
+\end{itemize}
+\end{solucion}
+
+\begin{enunciado}[Boletín 3 --- Ejercicio 2: Autorización selectiva de borrado]
+Dadas las relaciones \esqrel{EMPLEADOS}{ID, NDpto, Salario} y \esqrel{DEPARTAMENTOS}{NDpto, Tipo}, ¿es posible autorizar a un usuario $U$ a borrar empleados del departamento de \sql{'Ventas'} pero no borrar ningún otro empleado? Dar las sentencias SQL correspondientes o explicar por qué no es posible.
+\end{enunciado}
+
+\begin{solucion}
+\textbf{Sí es posible}, creando una vista que restrinja las filas a los empleados cuyo departamento tenga \attr{Tipo} igual a \sql{'Ventas'}, y otorgando al usuario $U$ el permiso \sql{DELETE} (y \sql{SELECT} si necesita especificar condiciones \sql{WHERE}) únicamente sobre dicha vista, nunca sobre la tabla base \rel{EMPLEADOS}.
+
+\begin{sqlcode}[caption={Autorización selectiva de borrado mediante vista}]
+CREATE OR REPLACE VIEW EMP_VENTAS AS
+SELECT ID, NDpto, Salario
+  FROM EMPLEADOS
+ WHERE NDpto IN (
+       SELECT NDpto
+         FROM DEPARTAMENTOS
+        WHERE Tipo = 'Ventas'
+ );
+
+GRANT SELECT, DELETE ON EMP_VENTAS TO U;
+\end{sqlcode}
+
+\begin{nota}[Actualizabilidad en Oracle]
+Al proyectar únicamente columnas de \rel{EMPLEADOS} y filtrar con una subconsulta \sql{IN} (sin \sql{DISTINCT} ni agrupaciones), Oracle considera \rel{EMP\_VENTAS} directamente actualizable para \sql{DELETE}, garantizando que $U$ solo pueda eliminar tuplas de \rel{EMPLEADOS} pertenecientes a departamentos de tipo \sql{'Ventas'}.
+\end{nota}
+\end{solucion}
+
+\begin{enunciado}[Boletín 3 --- Ejercicio 3: \rel{BAILARINES} y \rel{PAREJAS}]
+Dada la base de datos \esqrel{BAILARINES}{Nombre, Sexo} y \esqrel{PAREJAS}{Nombre1, Nombre2, VecesJuntos}:
+\textbf{a)} Escribir un trigger que garantice que cualquier nueva pareja está formada por un hombre y una mujer.\\
+\textbf{b)} Escribir una sentencia usando el DDL de SQL que garantice que en \rel{BAILARINES} hay el mismo número de hombres que de mujeres.
+\end{enunciado}
+
+\begin{solucion}
+Asumimos que \attr{Sexo} toma valores en \sql{\{'H', 'M'\}} (o \sql{\{'h', 'm'\}}).
+
+\textbf{a)} Disparador \sql{BEFORE INSERT OR UPDATE} a nivel de fila sobre \rel{PAREJAS} (protege tanto altas nuevas como cambios en los integrantes de la pareja):
+
+\begin{sqlcode}[caption={Trigger para parejas mixtas (hombre y mujer)}]
+CREATE OR REPLACE TRIGGER trg_parejas_mixtas
+BEFORE INSERT OR UPDATE OF Nombre1, Nombre2 ON PAREJAS
+FOR EACH ROW
+DECLARE
+    v_sexo1 BAILARINES.Sexo%TYPE;
+    v_sexo2 BAILARINES.Sexo%TYPE;
+BEGIN
+    SELECT Sexo INTO v_sexo1 FROM BAILARINES WHERE Nombre = :NEW.Nombre1;
+    SELECT Sexo INTO v_sexo2 FROM BAILARINES WHERE Nombre = :NEW.Nombre2;
+
+    IF NOT ((v_sexo1 = 'H' AND v_sexo2 = 'M') OR (v_sexo1 = 'M' AND v_sexo2 = 'H')) THEN
+        RAISE_APPLICATION_ERROR(-20010,
+            'Cada pareja debe estar formada exactamente por un hombre y una mujer.');
+    END IF;
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        RAISE_APPLICATION_ERROR(-20011,
+            'Ambos integrantes de la pareja deben existir en BAILARINES.');
+END;
+/
+\end{sqlcode}
+
+\textbf{b)} En el estándar SQL-92 esta restricción global sobre toda una tabla se expresa mediante \sql{CREATE ASSERTION}. Sin embargo, \textbf{Oracle SQL no implementa \sql{CREATE ASSERTION}} (ni permite subconsultas dentro de \sql{CHECK}). En Oracle real la alternativa puramente DDL consiste en crear una \textbf{vista materializada con refresco \sql{ON COMMIT}} y añadir sobre ella una restricción \sql{CHECK}:
+
+\begin{sqlcode}[caption={Apartado b: Estándar SQL-92 (CREATE ASSERTION) e implementación en Oracle DDL}]
+-- 1. En estándar SQL-92 teórico (NO soportado en Oracle):
+-- CREATE ASSERTION igual_hombres_mujeres CHECK (
+--     (SELECT COUNT(*) FROM BAILARINES WHERE Sexo = 'H') =
+--     (SELECT COUNT(*) FROM BAILARINES WHERE Sexo = 'M')
+-- );
+
+-- 2. Implementación real en Oracle DDL (Vista Materializada ON COMMIT + CHECK):
+CREATE MATERIALIZED VIEW LOG ON BAILARINES
+WITH ROWID (Sexo) INCLUDING NEW VALUES;
+
+CREATE MATERIALIZED VIEW mv_balance_bailarines
+REFRESH FAST ON COMMIT AS
+SELECT COUNT(CASE WHEN Sexo = 'H' THEN 1 END) AS num_hombres,
+       COUNT(CASE WHEN Sexo = 'M' THEN 1 END) AS num_mujeres
+  FROM BAILARINES;
+
+ALTER TABLE mv_balance_bailarines
+  ADD CONSTRAINT chk_igual_hombres_mujeres
+      CHECK (num_hombres = num_mujeres);
+\end{sqlcode}
+Al refrescarse en el \sql{COMMIT}, la vista materializada permite insertar en una misma transacción un hombre y una mujer (de uno en uno) sin rechazar la operación intermedia, validando el equilibrio global al confirmar la transacción.
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Boletín 4: Restricciones de integridad y triggers (\texttt{ej4SQLDDL})}
+
+\begin{enunciado}[Boletín 4 --- Ejercicio 1: Salario mínimo según \rel{CATEGORIAS\_LABORALES}]
+Para la base de datos de empleados del Boletín 1, crear la tabla \esqrel{CATEGORIAS\_LABORALES}{puesto, salario}, introducir datos y crear un trigger que garantice que el salario de todos los empleados es como mínimo igual al menor salario de \rel{CATEGORIAS\_LABORALES}.
+\end{enunciado}
+
+\begin{solucion}
+\begin{sqlcode}[caption={Ejercicio 1: Tabla CATEGORIAS\_LABORALES y trigger de salario mínimo}]
+CREATE TABLE CATEGORIAS_LABORALES (
+    puesto  VARCHAR2(30) CONSTRAINT cat_pk PRIMARY KEY,
+    salario NUMBER(8,2)  CONSTRAINT cat_sal_nn NOT NULL
+                         CONSTRAINT cat_sal_chk CHECK (salario > 0)
+);
+
+INSERT INTO CATEGORIAS_LABORALES VALUES ('Auxiliar', 1100);
+INSERT INTO CATEGORIAS_LABORALES VALUES ('Técnico',  1600);
+INSERT INTO CATEGORIAS_LABORALES VALUES ('Jefe',     2400);
+COMMIT;
+
+CREATE OR REPLACE TRIGGER trg_emp1_salario_minimo
+BEFORE INSERT OR UPDATE OF salario ON EMPLEADOS1
+FOR EACH ROW
+DECLARE
+    v_min_sal CATEGORIAS_LABORALES.salario%TYPE;
+BEGIN
+    SELECT MIN(salario) INTO v_min_sal FROM CATEGORIAS_LABORALES;
+    IF v_min_sal IS NOT NULL AND :NEW.salario < v_min_sal THEN
+        RAISE_APPLICATION_ERROR(-20020,
+            'El salario (' || :NEW.salario || ') es inferior al mínimo de categorías (' || v_min_sal || ').');
+    END IF;
+END;
+/
+\end{sqlcode}
+\emph{Nota:} Si también se modifica al alza el salario mínimo en \rel{CATEGORIAS\_LABORALES} dejando empleados por debajo, convendría añadir un trigger complementario sobre \rel{CATEGORIAS\_LABORALES} que valide los empleados existentes.
+\end{solucion}
+
+\begin{enunciado}[Boletín 4 --- Ejercicio 2: Actualización de jefe y borrado en cascada de familiares]
+Asegurar las siguientes restricciones sobre la base de datos de empleados:
+\textbf{a)} Cada vez que se modifique el jefe de un departamento, actualizar convenientemente los datos del jefe de cada uno de los empleados que trabaja en ese departamento.\\
+\textbf{b)} Cada vez que un empleado deje de trabajar en la empresa, eliminar los datos sobre sus familiares.
+\end{enunciado}
+
+\begin{solucion}
+Dado que el esquema mínimo del Boletín 1 no incluía \attr{jefenss}, \attr{supernss} ni \rel{FAMILIARES}, formulamos la solución sobre el esquema completo de \texttt{c.base.sql} (\rel{EMPLEADOS}, \rel{DEPARTAMENTOS}, \rel{FAMILIARES}):
+
+\begin{sqlcode}[caption={Ejercicio 2: Propagación de jefe y eliminación de familiares}]
+-- 2a) Trigger tras modificar jefenss en DEPARTAMENTOS
+CREATE OR REPLACE TRIGGER trg_act_jefe_depto
+AFTER UPDATE OF jefenss ON DEPARTAMENTOS
+FOR EACH ROW
+BEGIN
+    -- Se actualiza el supervisor de los empleados del departamento
+    -- (opcionalmente excluyendo al propio jefe: AND nss <> :NEW.jefenss)
+    UPDATE EMPLEADOS
+       SET supernss = :NEW.jefenss
+     WHERE depno = :NEW.depno
+       AND nss <> NVL(:NEW.jefenss, ' ');
+END;
+/
+
+-- 2b) Opción declarativa (recomendada en DDL): ON DELETE CASCADE
+ALTER TABLE FAMILIARES DROP CONSTRAINT fam_fk;
+ALTER TABLE FAMILIARES ADD CONSTRAINT fam_fk
+    FOREIGN KEY (nss) REFERENCES EMPLEADOS(nss) ON DELETE CASCADE;
+
+-- 2b) Opción mediante trigger (obligatorio usar BEFORE DELETE si no hay CASCADE):
+CREATE OR REPLACE TRIGGER trg_del_familiares
+BEFORE DELETE ON EMPLEADOS
+FOR EACH ROW
+BEGIN
+    DELETE FROM FAMILIARES WHERE nss = :OLD.nss;
+END;
+/
+\end{sqlcode}
+Si se utiliza trigger en el apartado b) sin \sql{ON DELETE CASCADE}, debe ser \sql{BEFORE DELETE} para eliminar las filas hijas antes de que la clave ajena \attr{fam\_fk} rechace el borrado del empleado con \texttt{ORA-02292}.
+\end{solucion}
+
+\begin{enunciado}[Boletín 4 --- Ejercicio 3: Esquema \rel{DESPACHO} y \rel{EQUIPO}]
+Dados \esqrel{DESPACHO}{id\_despacho, planta, centro, m2} y \esqrel{EQUIPO}{id\_equipo, modelo, anio\_adquisicion, despacho}:
+\textbf{a)} Expresar las restricciones de integridad de entidad y referencial necesarias.\\
+\textbf{b)} Asegurar que ningún despacho supera en un $30\%$ la densidad recomendada ($1{,}2$ equipos/$\text{m}^2$, es decir, máximo $1{,}56$ equipos/$\text{m}^2$).\\
+\textbf{c)} Mantener un listado actualizado de despachos sin ningún equipo, consultable por el usuario \texttt{'jefe\_equipacion'} mediante una vista.
+\end{enunciado}
+
+\begin{solucion}
+\begin{sqlcode}[caption={Ejercicio 3: Tablas, densidad máxima de equipos y vista de auditoría}]
+-- 3a) Tablas con integridad de entidad, referencial y de dominio
+CREATE TABLE DESPACHO (
+    id_despacho NUMBER(5),
+    planta      NUMBER(2)    NOT NULL,
+    centro      VARCHAR2(40) NOT NULL,
+    m2          NUMBER(6,2)  NOT NULL,
+    CONSTRAINT desp_pk     PRIMARY KEY (id_despacho),
+    CONSTRAINT desp_m2_chk CHECK (m2 > 0)
+);
+
+CREATE TABLE EQUIPO (
+    id_equipo        NUMBER(8),
+    modelo           VARCHAR2(40) NOT NULL,
+    anio_adquisicion NUMBER(4),
+    despacho         NUMBER(5),
+    CONSTRAINT eq_pk      PRIMARY KEY (id_equipo),
+    CONSTRAINT eq_desp_fk FOREIGN KEY (despacho) REFERENCES DESPACHO(id_despacho)
+);
+
+-- 3b) Densidad máxima: 1.2 * 1.30 = 1.56 equipos/m2.
+-- Un trigger simple FOR EACH ROW provocaría ORA-04091 (tabla mutante) al
+-- hacer COUNT(*) sobre EQUIPO; en Oracle se resuelve con un Compound Trigger
+-- (o con una Vista Materializada ON COMMIT si también se reduce m2).
+CREATE OR REPLACE TRIGGER trg_densidad_equipos
+FOR INSERT OR UPDATE OF despacho ON EQUIPO
+COMPOUND TRIGGER
+    TYPE t_desp IS TABLE OF BOOLEAN INDEX BY PLS_INTEGER;
+    g_despachos t_desp;
+
+    AFTER EACH ROW IS
+    BEGIN
+        IF :NEW.despacho IS NOT NULL THEN
+            g_despachos(:NEW.despacho) := TRUE;
+        END IF;
+    END AFTER EACH ROW;
+
+    AFTER STATEMENT IS
+        v_id    PLS_INTEGER;
+        v_cnt   NUMBER;
+        v_m2    DESPACHO.m2%TYPE;
+    BEGIN
+        v_id := g_despachos.FIRST;
+        WHILE v_id IS NOT NULL LOOP
+            SELECT COUNT(*) INTO v_cnt FROM EQUIPO WHERE despacho = v_id;
+            SELECT m2 INTO v_m2 FROM DESPACHO WHERE id_despacho = v_id;
+            IF v_cnt > 1.56 * v_m2 THEN
+                RAISE_APPLICATION_ERROR(-20030,
+                    'El despacho ' || v_id || ' supera la densidad máxima (1.56 eq/m2).');
+            END IF;
+            v_id := g_despachos.NEXT(v_id);
+        END LOOP;
+    END AFTER STATEMENT;
+END trg_densidad_equipos;
+/
+
+-- 3c) Vista actualizada dinámicamente y permiso de lectura
+CREATE OR REPLACE VIEW DESPACHOS_SIN_EQUIPO AS
+SELECT d.id_despacho, d.planta, d.centro, d.m2
+  FROM DESPACHO d
+ WHERE NOT EXISTS (
+       SELECT 1 FROM EQUIPO e WHERE e.despacho = d.id_despacho
+ );
+
+GRANT SELECT ON DESPACHOS_SIN_EQUIPO TO jefe_equipacion;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Boletín 4 --- Ejercicio 4: Interpretación del disparador \texttt{Tcuenta}]
+Dadas \esqrel{CUENTA}{nro, saldo, limitegasto} y \esqrel{MOVIMIENTOS}{nro\_cuenta, fecha, tipo, valor}, determinar qué hace el trigger \texttt{Tcuenta}:
+\textbf{a)} Restringe los movimientos si el saldo ya ha superado un límite negativo.\\
+\textbf{b)} Restringe los movimientos si se pretende insertar un gasto superior a un límite dado.\\
+\textbf{c)} Restringe los movimientos si se pretende insertar un gasto superior a un límite dado cuando ya se ha superado un límite negativo en el saldo.
+\end{enunciado}
+
+\begin{solucion}
+La respuesta correcta es la \textbf{b)}: el disparador consulta únicamente \attr{limitegasto} de la cuenta y aborta la inserción mediante \sql{RAISE\_APPLICATION\_ERROR} si el movimiento es de tipo \sql{'debito'} y su \attr{valor} supera dicho límite. En ningún lugar consulta ni evalúa el atributo \attr{saldo} (lo que descarta a y c).
+
+\begin{nota}[Errata técnica en el código del enunciado]
+En la cláusula \sql{WHERE nro = :new.nro} aparece \sql{:new.nro}, pero la tabla \rel{MOVIMIENTOS} tiene columna \attr{nro\_cuenta}. Al compilarlo en Oracle fallaría hasta corregirlo a \sql{:new.nro\_cuenta}.
+\end{nota}
+\end{solucion}
+
+\begin{enunciado}[Boletín 4 --- Ejercicio 5: Esquema de restaurantes, cocineros y premios]
+Dadas \esqrel{RESTAURANTE}{nombre, CIF, direccion, fecha\_apertura}, \esqrel{COCINERO}{DNI, nombre, dir, nacionalidad, fecha\_inicio\_profesion}, \esqrel{PREMIO}{categoria, nombre\_premio, edicion, fecha, restaurante\_ganador} y \esqrel{TRABAJAR}{DNI, restaurante, fecha\_inicio, fecha\_fin} (considerando las fechas como años):
+\textbf{a)} Trigger que asegure que un premio nunca se concede a un restaurante abierto después de la fecha del premio.\\
+\textbf{b)} Sentencia DDL que asegure que un restaurante no recibe el mismo premio dos años seguidos.\\
+\textbf{c)} Restricción DDL para que en cada edición un premio se otorgue una sola vez.\\
+\textbf{d)} Restricción DDL para que un restaurante no reciba dos premios de la misma categoría el mismo año.
+\end{enunciado}
+
+\begin{solucion}
+Representamos las fechas como años enteros (\sql{NUMBER(4)}), según indica la nota del enunciado:
+
+\begin{sqlcode}[caption={Ejercicio 5 (a--d): Trigger y restricciones DDL sobre PREMIO}]
+-- 5a) Trigger: la fecha de apertura no puede ser posterior al año del premio
+CREATE OR REPLACE TRIGGER trg_premio_apertura
+BEFORE INSERT OR UPDATE OF fecha, restaurante_ganador ON PREMIO
+FOR EACH ROW
+DECLARE
+    v_apertura RESTAURANTE.fecha_apertura%TYPE;
+BEGIN
+    SELECT fecha_apertura INTO v_apertura
+      FROM RESTAURANTE
+     WHERE CIF = :NEW.restaurante_ganador;
+
+    IF v_apertura > :NEW.fecha THEN
+        RAISE_APPLICATION_ERROR(-20040,
+            'El restaurante abrió después de la fecha del premio.');
+    END IF;
+END;
+/
+
+-- 5b) No recibir el mismo premio dos años seguidos.
+-- En SQL-92 estándar se escribiría mediante CREATE ASSERTION:
+-- CREATE ASSERTION no_premio_consecutivo CHECK (
+--     NOT EXISTS (
+--         SELECT 1 FROM PREMIO p1, PREMIO p2
+--          WHERE p1.nombre_premio = p2.nombre_premio
+--            AND p1.restaurante_ganador = p2.restaurante_ganador
+--            AND p1.fecha = p2.fecha - 1
+--     )
+-- );
+-- En Oracle (sin ASSERTION), se implementa con un Compound Trigger:
+CREATE OR REPLACE TRIGGER trg_no_premio_consecutivo
+FOR INSERT OR UPDATE OF nombre_premio, restaurante_ganador, fecha ON PREMIO
+COMPOUND TRIGGER
+    v_conflicto NUMBER;
+    AFTER STATEMENT IS
+    BEGIN
+        SELECT COUNT(*) INTO v_conflicto
+          FROM PREMIO p1
+          JOIN PREMIO p2
+            ON p1.nombre_premio = p2.nombre_premio
+           AND p1.restaurante_ganador = p2.restaurante_ganador
+           AND p1.fecha = p2.fecha - 1;
+        IF v_conflicto > 0 THEN
+            RAISE_APPLICATION_ERROR(-20041,
+                'Un restaurante no puede recibir el mismo premio dos años seguidos.');
+        END IF;
+    END AFTER STATEMENT;
+END trg_no_premio_consecutivo;
+/
+
+-- 5c) En cada edición un premio se otorga a un único restaurante
+ALTER TABLE PREMIO ADD CONSTRAINT uq_premio_edicion
+    UNIQUE (nombre_premio, edicion);
+
+-- 5d) Un restaurante no recibe dos premios de la misma categoría el mismo año
+ALTER TABLE PREMIO ADD CONSTRAINT uq_premio_rest_cat_anio
+    UNIQUE (restaurante_ganador, categoria, fecha);
+\end{sqlcode}
+\emph{Nota:} Si \attr{fecha} se hubiese definido con tipo \sql{DATE} en lugar de \sql{NUMBER(4)}, en Oracle la unicidad anual del apartado d) se impondría mediante un índice único basado en función: \sql{CREATE UNIQUE INDEX uq\_premio\_anio ON PREMIO (restaurante\_ganador, categoria, EXTRACT(YEAR FROM fecha));}.
+\end{solucion}
+
+% ==============================================================================
+\section{Consultas de Manipulación de Datos (DML sobre \texttt{EMPLEADOS}, Sesiones 1--4)}
+% ==============================================================================
+
+\begin{nota}[Esquema exacto de la base de datos \rel{EMPLEADOS} (\texttt{c.base.sql})]
+Todas las consultas de las sesiones 1--4 respetan exactamente los identificadores y restricciones de \texttt{c.base.sql}:
+\begin{itemize}
+  \item \esqrel{EMPLEADOS}{nombre, apellidos, \pk{nss}, fnac, direccion, sexo, salario, \fk{supernss}, \fk{depno}} con \sql{sexo IN ('h', 'm')} y \sql{salario > 0}.
+  \item \esqrel{DEPARTAMENTOS}{nombre, \pk{depno}, \fk{jefenss}, fjefe}.
+  \item \esqrel{LOCALIZACIONES}{\pk{\fk{depno}, localidad}}.
+  \item \esqrel{PROYECTOS}{nombre, \pk{proyno}, localidad, \fk{depno}}.
+  \item \esqrel{TRABAJAR}{\pk{\fk{nss}, \fk{proyno}}, horas} con \sql{horas >= 0}.
+  \item \esqrel{FAMILIARES}{\pk{\fk{nss}, nombre}, sexo, fnac, relacion} con \sql{sexo IN ('h', 'm')} y \sql{relacion IN ('hijo', 'conyuge', 'hija')}.
+\end{itemize}
+\end{nota}
+
+% ------------------------------------------------------------------------------
+\subsection{Sesión 1: Consultas sobre una tabla}
+
+\begin{enunciado}[Sesión 1 --- Consulta 1]
+Número de la Seguridad Social de los empleados que trabajan 10 horas o más en algún proyecto.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT nss
+  FROM trabajar
+ WHERE horas >= 10;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 2]
+Número de la Seguridad Social de los empleados que trabajan 10 horas o más en algún proyecto, evitando repeticiones.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT DISTINCT nss
+  FROM trabajar
+ WHERE horas >= 10;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 3]
+Empleados que no tienen asignado supervisor.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT *
+  FROM empleados
+ WHERE supernss IS NULL;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 4]
+Empleados cuya dirección está en Valladolid.
+\end{enunciado}
+\begin{solucion}
+Dado que \attr{direccion} almacena la dirección postal completa (calle, número, localidad), se usa coincidencia parcial insensible a mayúsculas:
+\begin{sqlcode}
+SELECT *
+  FROM empleados
+ WHERE UPPER(direccion) LIKE '%VALLADOLID%';
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 5]
+Número de los departamentos que están ubicados en Valladolid o Palencia.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT DISTINCT depno
+  FROM localizaciones
+ WHERE localidad IN ('Valladolid', 'Palencia');
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 6]
+NSS de los empleados que tienen hijos e hijas.
+\end{enunciado}
+\begin{solucion}
+En el contexto introductorio de «consultas sobre una sola tabla» (sin operadores de conjuntos ni agrupaciones), suele interpretarse en sentido incluyente (empleados que tienen descendencia, ya sea hijo o hija). Si se interpreta en sentido estricto («tanto hijos como hijas», retomado en la Sesión 2, Consulta 1), se utiliza \sql{INTERSECT}:
+\begin{sqlcode}
+-- Interpretación habitual en Sesión 1 (tienen algún hijo o hija):
+SELECT DISTINCT nss
+  FROM familiares
+ WHERE relacion IN ('hijo', 'hija');
+
+-- Interpretación estricta (tienen al menos un hijo Y al menos una hija):
+SELECT nss FROM familiares WHERE relacion = 'hijo'
+INTERSECT
+SELECT nss FROM familiares WHERE relacion = 'hija';
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 7]
+Suma, máximo y mínimo de los salarios.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT SUM(salario) AS suma_salarios,
+       MAX(salario) AS salario_maximo,
+       MIN(salario) AS salario_minimo
+  FROM empleados;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 1 --- Consulta 8]
+Contar el número de empleados de la compañía.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT COUNT(*) AS total_empleados
+  FROM empleados;
+\end{sqlcode}
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Sesión 2: Consultas anidadas y operadores de conjuntos}
+
+\begin{enunciado}[Sesión 2 --- Consulta 1]
+NSS de los empleados que tienen tanto hijos como hijas.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT nss FROM familiares WHERE relacion = 'hijo'
+INTERSECT
+SELECT nss FROM familiares WHERE relacion = 'hija';
+\end{sqlcode}
+\emph{Alternativa con agrupación:} \sql{SELECT nss FROM familiares WHERE relacion IN ('hijo','hija') GROUP BY nss HAVING COUNT(DISTINCT relacion) = 2;}.
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 2]
+Suma, máximo y mínimo de los salarios del departamento de \sql{'Contabilidad'}.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT SUM(salario) AS suma_salarios,
+       MAX(salario) AS salario_maximo,
+       MIN(salario) AS salario_minimo
+  FROM empleados
+ WHERE depno IN (
+       SELECT depno
+         FROM departamentos
+        WHERE nombre = 'Contabilidad'
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 3]
+Empleados que tienen más de 2 familiares.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT *
+  FROM empleados e
+ WHERE (SELECT COUNT(*)
+          FROM familiares f
+         WHERE f.nss = e.nss) > 2;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 4]
+Nombre, apellidos y NSS de los empleados que trabajan en el departamento de \sql{'Contabilidad'}.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT nombre, apellidos, nss
+  FROM empleados
+ WHERE depno IN (
+       SELECT depno
+         FROM departamentos
+        WHERE nombre = 'Contabilidad'
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 5]
+Nombre y apellidos de los empleados que no trabajan en el proyecto número 3.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT e.nombre, e.apellidos
+  FROM empleados e
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM trabajar t
+        WHERE t.nss = e.nss
+          AND t.proyno = 3
+ );
+\end{sqlcode}
+\emph{Nota:} Usar \sql{NOT EXISTS} es preferible a \sql{NOT IN} frente a posibles nulos, aunque aquí \attr{trabajar.nss} forma parte de la clave primaria y nunca es \sql{NULL}. También podría resolverse con \sql{MINUS} sobre \attr{nss} antes de proyectar \attr{nombre, apellidos} para no eliminar homónimos.
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 6]
+Nombre y apellidos de los empleados que no tienen familiares.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT e.nombre, e.apellidos
+  FROM empleados e
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM familiares f
+        WHERE f.nss = e.nss
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 7]
+Nombre y apellidos de los supervisores que tienen al menos un familiar.
+\end{enunciado}
+\begin{solucion}
+Un supervisor es un empleado cuyo \attr{nss} figura como \attr{supernss} de algún subordinado:
+\begin{sqlcode}
+SELECT e.nombre, e.apellidos
+  FROM empleados e
+ WHERE EXISTS (SELECT 1 FROM empleados sub WHERE sub.supernss = e.nss)
+   AND EXISTS (SELECT 1 FROM familiares f  WHERE f.nss = e.nss);
+\end{sqlcode}
+\emph{Alternativa con operador de conjuntos:} seleccionar los \attr{nss} de \sql{SELECT supernss FROM empleados WHERE supernss IS NOT NULL INTERSECT SELECT nss FROM familiares} y filtrar \sql{empleados WHERE nss IN (...)}.
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 8]
+Datos (número, nombre) de los departamentos que tienen su sede en Houston o llevan proyectos en Houston.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT depno, nombre
+  FROM departamentos
+ WHERE depno IN (
+       SELECT depno FROM localizaciones WHERE localidad = 'Houston'
+       UNION
+       SELECT depno FROM proyectos      WHERE localidad = 'Houston'
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 9]
+Empleados (NSS, nombre y departamento) que trabajan más de 20 horas en algún proyecto.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT e.nss, e.nombre, e.depno
+  FROM empleados e
+ WHERE e.nss IN (
+       SELECT t.nss
+         FROM trabajar t
+        WHERE t.horas > 20
+ );
+\end{sqlcode}
+\emph{Nota:} Si se desea mostrar el nombre del departamento en lugar de su código, basta reunir con \rel{DEPARTAMENTOS} mediante \sql{LEFT JOIN departamentos d ON e.depno = d.depno}.
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 10]
+Empleados (NSS, nombre y departamento) que acumulan más de 100 horas de trabajo en proyectos.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT e.nss, e.nombre, e.depno
+  FROM empleados e
+ WHERE e.nss IN (
+       SELECT t.nss
+         FROM trabajar t
+        GROUP BY t.nss
+       HAVING SUM(t.horas) > 100
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 11]
+Datos (NSS, nombre) de los empleados que tienen a su cargo más de dos familiares.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT nss, nombre
+  FROM empleados
+ WHERE nss IN (
+       SELECT nss
+         FROM familiares
+        GROUP BY nss
+       HAVING COUNT(*) > 2
+ );
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 2 --- Consulta 12]
+Datos de los departamentos en los que trabajan más de 5 mujeres.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT *
+  FROM departamentos
+ WHERE depno IN (
+       SELECT depno
+         FROM empleados
+        WHERE sexo = 'm'
+          AND depno IS NOT NULL
+        GROUP BY depno
+       HAVING COUNT(*) > 5
+ );
+\end{sqlcode}
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Sesión 3: Consultas con varias tablas y agrupaciones}
+
+\begin{enunciado}[Sesión 3 --- Preparación]
+Insertar el departamento \sql{('SinEmpleados', 9, NULL, NULL)} y un empleado sin departamento asignado antes de realizar las consultas 1--11.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}[caption={Inserciones previas para probar reuniones externas en la Sesión 3}]
+INSERT INTO departamentos (nombre, depno, jefenss, fjefe)
+VALUES ('SinEmpleados', 9, NULL, NULL);
+
+INSERT INTO empleados (nombre, apellidos, nss, fnac, direccion, sexo, salario, supernss, depno)
+VALUES ('Elena', 'Gómez Ruiz', '999888777', TO_DATE('1995-05-12', 'YYYY-MM-DD'),
+        'C/ Mayor 10, Valladolid', 'm', 22000, NULL, NULL);
+COMMIT;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 1]
+Nombre, apellidos y NSS de los empleados que trabajan en el departamento de \sql{'Contabilidad'}.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT e.nombre, e.apellidos, e.nss
+  FROM empleados e
+  JOIN departamentos d ON e.depno = d.depno
+ WHERE d.nombre = 'Contabilidad';
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 2]
+Nombre y apellidos de los empleados que tienen alguna hija.
+\end{enunciado}
+\begin{solucion}
+Se usa \sql{DISTINCT} para no repetir un empleado que tenga dos o más hijas:
+\begin{sqlcode}
+SELECT DISTINCT e.nombre, e.apellidos
+  FROM empleados e
+  JOIN familiares f ON e.nss = f.nss
+ WHERE f.relacion = 'hija';
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 3 (apartados a, b, c y d)]
+Nombre, apellidos, NSS y datos del departamento (nombre y número) de todos los empleados:
+\textbf{a)} Mostrar únicamente empleados asignados a algún departamento y departamentos con empleados.\\
+\textbf{b)} Mostrar también los empleados sin departamento.\\
+\textbf{c)} Mostrar también los departamentos sin empleados.\\
+\textbf{d)} Mostrar tanto los empleados sin departamento como los departamentos sin empleados.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+-- 3a) INNER JOIN
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS dep_nombre, d.depno
+  FROM empleados e
+ INNER JOIN departamentos d ON e.depno = d.depno;
+
+-- 3b) LEFT OUTER JOIN
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS dep_nombre, d.depno
+  FROM empleados e
+  LEFT OUTER JOIN departamentos d ON e.depno = d.depno;
+
+-- 3c) RIGHT OUTER JOIN
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS dep_nombre, d.depno
+  FROM empleados e
+ RIGHT OUTER JOIN departamentos d ON e.depno = d.depno;
+
+-- 3d) FULL OUTER JOIN
+SELECT e.nombre, e.apellidos, e.nss, d.nombre AS dep_nombre, d.depno
+  FROM empleados e
+  FULL OUTER JOIN departamentos d ON e.depno = d.depno;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 4]
+Nombre y apellidos del jefe de cada departamento.
+\end{enunciado}
+\begin{solucion}
+Usamos \sql{LEFT JOIN} para incluir también departamentos sin jefe asignado (como \sql{'SinEmpleados'}):
+\begin{sqlcode}
+SELECT d.depno, d.nombre AS departamento, e.nombre, e.apellidos
+  FROM departamentos d
+  LEFT JOIN empleados e ON d.jefenss = e.nss;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 5]
+Número y nombre de los proyectos en los que algún empleado ha trabajado más de 10 horas, junto con los datos del empleado (NSS, nombre y departamento para el que trabaja).
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT p.proyno,
+       p.nombre AS proyecto,
+       e.nss,
+       e.nombre AS empleado,
+       d.depno,
+       d.nombre AS departamento
+  FROM proyectos p
+  JOIN trabajar t       ON p.proyno = t.proyno
+  JOIN empleados e      ON t.nss = e.nss
+  LEFT JOIN departamentos d ON e.depno = d.depno
+ WHERE t.horas > 10;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 6]
+Nombre y número de los proyectos que se localizan en el mismo lugar que el departamento que los gestiona.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT p.nombre, p.proyno
+  FROM proyectos p
+  JOIN localizaciones l
+    ON p.depno = l.depno
+   AND p.localidad = l.localidad;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 7]
+Nombre, apellidos y salario de los empleados, junto con el de su supervisor.
+\end{enunciado}
+\begin{solucion}
+Autorreunión con \sql{LEFT JOIN} para conservar los empleados cuyo \attr{supernss} es \sql{NULL}:
+\begin{sqlcode}
+SELECT e.nombre, e.apellidos, e.salario,
+       s.nombre AS sup_nombre, s.apellidos AS sup_apellidos, s.salario AS sup_salario
+  FROM empleados e
+  LEFT JOIN empleados s ON e.supernss = s.nss;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 8]
+Proyectos en los cuales la media de horas trabajadas es mayor o igual que la de cualquier otro proyecto.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT p.proyno, p.nombre, AVG(t.horas) AS media_horas
+  FROM proyectos p
+  JOIN trabajar t ON p.proyno = t.proyno
+ GROUP BY p.proyno, p.nombre
+HAVING AVG(t.horas) >= ALL (
+       SELECT AVG(horas)
+         FROM trabajar
+        GROUP BY proyno
+);
+\end{sqlcode}
+\emph{Alternativa específica de Oracle:} \sql{HAVING AVG(t.horas) = (SELECT MAX(AVG(horas)) FROM trabajar GROUP BY proyno);}.
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 9]
+Mostrar para cada departamento sus datos (nombre y número), así como el número de trabajadores y el salario medio del departamento.
+\end{enunciado}
+\begin{solucion}
+Es fundamental usar \sql{LEFT JOIN} y \sql{COUNT(e.nss)} (no \sql{COUNT(*)}) para que el departamento \sql{'SinEmpleados'} aparezca con $0$ trabajadores en lugar de $1$:
+\begin{sqlcode}
+SELECT d.depno,
+       d.nombre,
+       COUNT(e.nss) AS num_trabajadores,
+       NVL(AVG(e.salario), 0) AS salario_medio
+  FROM departamentos d
+  LEFT JOIN empleados e ON d.depno = e.depno
+ GROUP BY d.depno, d.nombre;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 10]
+Mostrar el número de empleados de cada departamento en el que trabajan más de 3 empleados.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT d.depno, d.nombre, COUNT(e.nss) AS num_empleados
+  FROM departamentos d
+  JOIN empleados e ON d.depno = e.depno
+ GROUP BY d.depno, d.nombre
+HAVING COUNT(e.nss) > 3;
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 3 --- Consulta 11]
+Número de los departamentos que llevan más proyectos que cualquier otro departamento de la empresa.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT depno
+  FROM proyectos
+ WHERE depno IS NOT NULL
+ GROUP BY depno
+HAVING COUNT(*) >= ALL (
+       SELECT COUNT(*)
+         FROM proyectos
+        WHERE depno IS NOT NULL
+        GROUP BY depno
+);
+\end{sqlcode}
+\end{solucion}
+
+% ------------------------------------------------------------------------------
+\subsection{Sesión 4: Consultas con cocientes y combinadas}
+
+\begin{enunciado}[Sesión 4 --- Consulta 1]
+Empleados (NSS) que trabajan en todos los proyectos de la empresa.
+\end{enunciado}
+\begin{solucion}
+La división relacional $\pi_{\attr{nss},\attr{proyno}}(\rel{TRABAJAR}) \div \pi_{\attr{proyno}}(\rel{PROYECTOS})$ se expresa en SQL mediante \textbf{doble \sql{NOT EXISTS}} («no existe ningún proyecto en el que el empleado no trabaje»):
+\begin{sqlcode}
+SELECT e.nss
+  FROM empleados e
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM proyectos p
+        WHERE NOT EXISTS (
+              SELECT 1
+                FROM trabajar t
+               WHERE t.nss = e.nss
+                 AND t.proyno = p.proyno
+        )
+ );
+\end{sqlcode}
+\emph{Alternativa por conteo:}
+\begin{sqlcode}
+SELECT t.nss
+  FROM trabajar t
+ GROUP BY t.nss
+HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos);
+\end{sqlcode}
+La versión con doble \sql{NOT EXISTS} es más general y fiel a la lógica de predicados (si no hubiese ningún proyecto, devolvería todos los empleados por vacuidad; la versión de conteo es más compacta si \rel{PROYECTOS} no está vacía).
+\end{solucion}
+
+\begin{enunciado}[Sesión 4 --- Consulta 2]
+Departamentos que participan en todos los proyectos de la empresa.
+\end{enunciado}
+\begin{solucion}
+Un departamento participa en un proyecto cuando al menos uno de sus empleados trabaja en dicho proyecto (a través de \rel{EMPLEADOS} $\bowtie$ \rel{TRABAJAR}):
+\begin{sqlcode}
+SELECT d.depno, d.nombre
+  FROM departamentos d
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM proyectos p
+        WHERE NOT EXISTS (
+              SELECT 1
+                FROM empleados e
+                JOIN trabajar t ON e.nss = t.nss
+               WHERE e.depno = d.depno
+                 AND t.proyno = p.proyno
+        )
+ );
+\end{sqlcode}
+\emph{Alternativa por conteo:}
+\begin{sqlcode}
+SELECT e.depno
+  FROM empleados e
+  JOIN trabajar t ON e.nss = t.nss
+ WHERE e.depno IS NOT NULL
+ GROUP BY e.depno
+HAVING COUNT(DISTINCT t.proyno) = (SELECT COUNT(*) FROM proyectos);
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 4 --- Consulta 3]
+Proyectos en los que han participado todos los empleados del departamento 1.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT p.proyno, p.nombre
+  FROM proyectos p
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM empleados e
+        WHERE e.depno = 1
+          AND NOT EXISTS (
+              SELECT 1
+                FROM trabajar t
+               WHERE t.proyno = p.proyno
+                 AND t.nss = e.nss
+          )
+ );
+\end{sqlcode}
+\emph{Alternativa por conteo:}
+\begin{sqlcode}
+SELECT t.proyno
+  FROM trabajar t
+  JOIN empleados e ON t.nss = e.nss
+ WHERE e.depno = 1
+ GROUP BY t.proyno
+HAVING COUNT(DISTINCT t.nss) = (SELECT COUNT(*) FROM empleados WHERE depno = 1);
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 4 --- Consulta 4]
+Departamentos que llevan proyectos en todas las ciudades donde la empresa lleva proyectos.
+\end{enunciado}
+\begin{solucion}
+\begin{sqlcode}
+SELECT d.depno, d.nombre
+  FROM departamentos d
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM proyectos p_empresa
+        WHERE p_empresa.localidad IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1
+                FROM proyectos p_dep
+               WHERE p_dep.depno = d.depno
+                 AND p_dep.localidad = p_empresa.localidad
+          )
+ );
+\end{sqlcode}
+\emph{Alternativa por conteo:}
+\begin{sqlcode}
+SELECT p.depno
+  FROM proyectos p
+ WHERE p.depno IS NOT NULL
+   AND p.localidad IS NOT NULL
+ GROUP BY p.depno
+HAVING COUNT(DISTINCT p.localidad) = (
+       SELECT COUNT(DISTINCT localidad) FROM proyectos
+);
+\end{sqlcode}
+\end{solucion}
+
+\begin{enunciado}[Sesión 4 --- Consulta 5]
+Supervisores que sólo han participado en proyectos coordinados por su departamento.
+\end{enunciado}
+\begin{solucion}
+Exigimos que el empleado sea supervisor (tenga al menos un subordinado), haya participado en algún proyecto (evitando el caso trivial de supervisores sin horas en \rel{TRABAJAR}) y no exista ningún proyecto en el que haya trabajado cuyo departamento coordinador difiera de su propio departamento:
+\begin{sqlcode}
+SELECT e.nss, e.nombre, e.apellidos
+  FROM empleados e
+ WHERE EXISTS (SELECT 1 FROM empleados sub WHERE sub.supernss = e.nss)
+   AND EXISTS (SELECT 1 FROM trabajar t    WHERE t.nss = e.nss)
+   AND NOT EXISTS (
+       SELECT 1
+         FROM trabajar t
+         JOIN proyectos p ON t.proyno = p.proyno
+        WHERE t.nss = e.nss
+          AND (p.depno <> e.depno OR p.depno IS NULL OR e.depno IS NULL)
+ );
+\end{sqlcode}
+\emph{Alternativa con \sql{MINUS} en Oracle:} seleccionar los \attr{nss} de supervisores que participan en al menos un proyecto y restar (\sql{MINUS}) los \attr{nss} de los que participan en algún proyecto con \sql{p.depno <> e.depno OR p.depno IS NULL OR e.depno IS NULL}.
+\end{solucion}
+
+% ==============================================================================
+\section{Introducción a Disparadores (Triggers) en Oracle}
+% ==============================================================================
+
+Los tres guiones incluidos en el material de práctica muestran cómo resolver dos problemas clásicos en Oracle que la integridad referencial inmediata por sí sola no cubre: el \textbf{interbloqueo circular en la carga inicial} y la \textbf{propagación de una regla de negocio entre dos claves ajenas}.
+
+\subsection[Referencias circulares diferidas (\texttt{script-intref-triggerDDL.sql})]{Referencias circulares diferidas\\{\normalsize(\texttt{script-intref-triggerDDL.sql} e \texttt{insertar-intref-triggerDDL.sql})}}
+
+Cuando dos tablas se referencian mutuamente (\rel{EMPLEADOS2} apunta a \rel{DEPARTAMENTOS2} mediante \attr{depno}, y \rel{DEPARTAMENTOS2} apunta a \rel{EMPLEADOS2} mediante \attr{jefenss}), resulta imposible insertar el primer empleado con su departamento asignado ni el primer departamento con su jefe si ambas claves ajenas se comprueban de forma inmediata en cada sentencia \sql{INSERT}.
+
+La solución declarativa consiste en diferir la comprobación de una de las claves ajenas hasta el final de la transacción (\sql{COMMIT}) mediante \sql{INITIALLY DEFERRED DEFERRABLE}:
+
+\begin{sqlcode}[caption={script-intref-triggerDDL.sql: Esquema con FK diferible para referencias circulares}]
+DROP TABLE empleados2 CASCADE CONSTRAINTS;
+CREATE TABLE empleados2 (
+    nombre   VARCHAR2(15) NOT NULL,
+    nss      VARCHAR2(9),
+    sexo     VARCHAR2(1),
+    supernss VARCHAR2(9),
+    depno    NUMBER(2),
+    CONSTRAINT emp2_cp   PRIMARY KEY (nss),
+    CONSTRAINT emp2_sx   CHECK (sexo IN ('h', 'm')),
+    CONSTRAINT emp2_fk_1 FOREIGN KEY (supernss) REFERENCES empleados2(nss)
+);
+
+DROP TABLE departamentos2 CASCADE CONSTRAINTS;
+CREATE TABLE departamentos2 (
+    nombre  VARCHAR2(15) NOT NULL,
+    depno   NUMBER(2),
+    jefenss VARCHAR2(9),
+    CONSTRAINT dep2_cp PRIMARY KEY (depno),
+    CONSTRAINT dep2_fk FOREIGN KEY (jefenss) REFERENCES empleados2(nss)
+);
+
+-- Clave ajena diferible: su verificación se pospone al COMMIT
+ALTER TABLE empleados2
+  ADD CONSTRAINT emp2_fk_2 FOREIGN KEY (depno)
+      REFERENCES departamentos2(depno) INITIALLY DEFERRED DEFERRABLE;
+\end{sqlcode}
+
+Gracias a esta definición, el guion de carga inicial puede insertar primero todos los empleados (aunque los departamentos 1 y 2 todavía no existan, respetando únicamente que los jefes con \sql{supernss = NULL} precedan a sus subordinados) y después los departamentos con sus jefes:
+
+\begin{sqlcode}[caption={insertar-intref-triggerDDL.sql: Carga inicial dentro de la misma transacción}]
+INSERT INTO empleados2 VALUES ('Juan',   '12345', 'h', NULL,    1);
+INSERT INTO empleados2 VALUES ('Pedro',  '22222', 'h', '12345', 1);
+INSERT INTO empleados2 VALUES ('Sara',   '33333', 'm', '12345', 1);
+INSERT INTO empleados2 VALUES ('Ana',    '67890', 'm', NULL,    2);
+INSERT INTO empleados2 VALUES ('Luis',   '44444', 'h', '67890', 2);
+INSERT INTO empleados2 VALUES ('Raquel', '55555', 'm', '67890', 2);
+
+INSERT INTO departamentos2 VALUES ('Dep1', 1, '12345');
+INSERT INTO departamentos2 VALUES ('Dep2', 2, '67890');
+COMMIT; -- Aquí se valida emp2_fk_2 sin errores
+\end{sqlcode}
+
+\subsection{Regla de negocio mediante disparador (\texttt{script-triggerDDL.sql})}
+
+Una vez cargados los datos, si cambia el jefe de un departamento mediante una sentencia como \sql{UPDATE departamentos2 SET jefenss = ...}, la clave ajena \attr{dep2\_fk} comprueba únicamente que el nuevo jefe exista en \rel{EMPLEADOS2}, pero \textbf{no} actualiza de forma automática la columna \attr{supernss} de los empleados correspondientes. La integridad referencial declarativa no permite expresar esta regla de negocio derivada; para automatizarla se define el disparador \texttt{act\_jefe}:
+
+\begin{sqlcode}[caption={script-triggerDDL.sql: Trigger para sincronizar el supervisor al cambiar el jefe}]
+-- Trigger para actualizar los supernss de los empleados cuando cambia el jefe
+-- de un departamento (no es expresable solo con integridad referencial).
+CREATE OR REPLACE TRIGGER act_jefe
+AFTER UPDATE OF jefenss ON departamentos2
+FOR EACH ROW
+BEGIN
+    UPDATE empleados2
+       SET supernss = :NEW.jefenss
+     WHERE depno = :NEW.depno;
+END;
+/
+\end{sqlcode}
+
+\begin{pauta}[Elementos clave de un trigger en Oracle]
+\begin{itemize}
+  \item \textbf{\sql{BEFORE} frente a \sql{AFTER}:} Un trigger \sql{BEFORE} se ejecuta \emph{antes} de aplicar la operación DML (útil para validar o modificar valores entrantes en \sql{:NEW}); un trigger \sql{AFTER} se ejecuta \emph{después} de efectuar el cambio y verificar las restricciones de la tabla (aquí garantiza que \sql{:NEW.jefenss} ya cumplió \attr{dep2\_fk} antes de propagarse a \rel{EMPLEADOS2}).
+  \item \textbf{\sql{FOR EACH ROW} frente a nivel de sentencia:} Al incluir \sql{FOR EACH ROW}, el cuerpo se ejecuta una vez por cada fila modificada y habilita el acceso a los pseudoregistros \sql{:OLD} y \sql{:NEW} (sin esta cláusula sería un trigger a nivel de sentencia y no podría leerse qué departamento concreto cambió).
+  \item \textbf{Pseudoregistros \sql{:NEW} y \sql{:OLD}:} Contienen, respectivamente, los valores nuevos (disponibles en \sql{INSERT} y \sql{UPDATE}) y los valores anteriores (disponibles en \sql{UPDATE} y \sql{DELETE}) de la tupla que dispara el evento.
+  \item \textbf{Matiz práctico:} Tal como está redactado el guion, el \sql{UPDATE} asigna \sql{supernss = :NEW.jefenss} a todos los empleados del departamento, incluido el propio nuevo jefe si pertenece a ese departamento (si se quisiera mantener su supervisor anterior o dejarlo a \sql{NULL}, bastaría añadir \sql{AND nss <> :NEW.jefenss}).
+\end{itemize}
+\end{pauta}

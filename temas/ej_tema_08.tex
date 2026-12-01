@@ -1,0 +1,1246 @@
+\chapter{Diseño Relacional y Normalización}
+
+\section{Boletín de ejercicios (\texttt{ejNormalizacion1415.pdf})}
+
+% ==============================================================================
+% EJERCICIO 1: INMUEBLE
+% ==============================================================================
+\subsection{Ejercicio 1: Esquema \rel{INMUEBLE}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 1]
+Sea el esquema de relación
+\[
+\begin{aligned}
+\rel{INMUEBLE}\bigl(&\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}, \\
+&\attr{propietario}, \attr{inquilino}, \attr{precio\_alquiler}, \attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}\bigr)
+\end{aligned}
+\]
+El conjunto $F$ de dependencias funcionales que se cumplen en este esquema es:
+\[
+F = \left\{
+\begin{aligned}
+&\df{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}{} \\
+&\qquad \attr{inquilino}, \attr{precio\_alquiler}, \attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}, \\
+&\df{\attr{ciudad}, \attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}}{\attr{inquilino}, \attr{precio\_alquiler}}, \\
+&\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}
+\end{aligned}
+\right\}
+\]
+Indicar en cada pregunta la opción que es correcta:
+\begin{enumerate}
+    \item \textbf{Pregunta 1:}
+    \begin{enumerate}
+        \item[a)] Cada inmueble tiene un único inquilino.
+        \item[b)] Un inquilino sólo puede serlo de un inmueble.
+        \item[c)] Cada inmueble puede tener varios inquilinos.
+    \end{enumerate}
+    \item \textbf{Pregunta 2:}
+    \begin{enumerate}
+        \item[a)] Cada inmueble tiene un único propietario.
+        \item[b)] Un inmueble puede tener varios propietarios.
+        \item[c)] Un propietario sólo tiene un inmueble.
+    \end{enumerate}
+    \item \textbf{Pregunta 3:}
+    \begin{enumerate}
+        \item[a)] Los números de registro (\attr{nro\_registro}) son únicos en todo el territorio nacional.
+        \item[b)] Los números de registro (\attr{nro\_registro}) son únicos en cada ciudad.
+        \item[c)] Dentro de la misma ciudad puede haber números de registro (\attr{nro\_registro}) repetidos.
+    \end{enumerate}
+    \item \textbf{Pregunta 4:}
+    \begin{enumerate}
+        \item[a)] Este esquema tiene dos claves candidatas: $(\attr{ciudad}, \attr{nro\_registro}, \attr{propietario})$ y $(\attr{ciudad}, \attr{nro\_registro}, \attr{inquilino})$.
+        \item[b)] Este esquema tiene dos claves candidatas: $(\attr{ciudad}, \attr{nro\_registro}, \attr{propietario})$ y $(\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}, \attr{propietario})$.
+        \item[c)] Este esquema tiene dos claves candidatas: $(\attr{ciudad}, \attr{nro\_registro})$ y $(\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso})$.
+    \end{enumerate}
+    \item \textbf{Pregunta 5:} Una anomalía posible en este esquema es:
+    \begin{enumerate}
+        \item[a)] No es posible insertar datos sobre inmuebles de los que no se conozcan todos sus propietarios.
+        \item[b)] No es posible insertar datos sobre inmuebles de los que no se conozca ningún propietario.
+        \item[c)] No es posible insertar datos sobre inmuebles que no estén alquilados.
+    \end{enumerate}
+    \item \textbf{Pregunta 6:} Este esquema está en:
+    \begin{enumerate}
+        \item[a)] \fn{FNBC}
+        \item[b)] \fn{3FN}, pero no \fn{FNBC}
+        \item[c)] No está ni en \fn{3FN} ni en \fn{FNBC}
+    \end{enumerate}
+    \item \textbf{Pregunta 7:} El conjunto $F$ de dependencias funcionales:
+    \begin{enumerate}
+        \item[a)] No es minimal. El equivalente minimal sería $F'$ con 10 dependencias (incluyendo $\df{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}{\attr{inquilino}, \attr{precio\_alquiler}}$ y $\df{\attr{ciudad}, \attr{número\_registro}}{\dots}$).
+        \item[b)] Es minimal.
+        \item[c)] No es minimal. El equivalente minimal sería:
+        \[
+        F' = \left\{
+        \begin{array}{l}
+        \df{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}{\attr{número\_registro}}, \\
+        \df{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}{\attr{fecha\_contrato\_alquiler}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{inquilino}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{precio\_alquiler}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{calle}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{número}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{bloque}}, \\
+        \df{\attr{ciudad}, \attr{número\_registro}}{\attr{piso}}
+        \end{array}
+        \right\}
+        \]
+    \end{enumerate}
+\end{enumerate}
+\end{enunciado}
+
+\begin{nota}[Errata tipográfica en las opciones de la Pregunta 7]
+En el boletín original, dentro de las opciones a) y c) de la Pregunta 7 se escribe \attr{número\_registro} en lugar del nombre \attr{nro\_registro} declarado en el esquema \rel{INMUEBLE}. Se trata de la misma columna semántica.
+\end{nota}
+
+\begin{solucion}
+Abreviamos los atributos en los cálculos de cierres cuando resulte conveniente, manteniendo la correspondencia exacta con el esquema $R$:
+$D = \{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}\}$ (dirección física), $N = \attr{nro\_registro}$, $C = \attr{ciudad}$, $F_c = \attr{fecha\_contrato\_alquiler}$, $I = \attr{inquilino}$, $P_a = \attr{precio\_alquiler}$, $P = \attr{propietario}$.
+
+\paragraph{1. Cálculo de claves candidatas y cierres.}
+Observamos que $\attr{propietario}$ no aparece en el lado derecho de ninguna dependencia funcional de $F$, por lo que \textbf{debe pertenecer necesariamente} a toda clave candidata. Por su parte, $\attr{ciudad}$ no aparece tampoco en ningún lado derecho de $F$, luego $\attr{ciudad}$ y $\attr{propietario}$ forman parte de toda clave candidata.
+
+Calculamos los cierres de los dos identificadores candidatos del inmueble junto con $\attr{propietario}$:
+\begin{itemize}
+    \item $\cierre{\{\attr{ciudad}, \attr{nro\_registro}, \attr{propietario}\}}$:
+    \begin{enumerate}
+        \item Partimos de $\{\attr{ciudad}, \attr{nro\_registro}, \attr{propietario}\}$.
+        \item Por $\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}$, añadimos $\{\attr{bloque}, \attr{calle}, \attr{número}, \attr{piso}\}$.
+        \item Ahora disponemos de la dirección completa $\{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}\}$. Aplicando la primera DF de $F$, añadimos $\{\attr{inquilino},$ $\attr{precio\_alquiler},$ $\attr{fecha\_contrato\_alquiler}\}$.
+        \item Obtenemos todos los atributos de $R$. Ningún subconjunto propio determina a todos los demás: sin $\attr{propietario}$ no se obtiene $\attr{propietario}$; sin $\attr{ciudad}$ no se dispara ninguna DF; sin $\attr{nro\_registro}$ tampoco.
+    \end{enumerate}
+    Por tanto, $K_1 = \{\attr{ciudad}, \attr{nro\_registro}, \attr{propietario}\}$ es clave candidata.
+
+    \item $\cierre{\{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}, \attr{propietario}\}}$:
+    \begin{enumerate}
+        \item Partimos de $\{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}, \attr{propietario}\}$.
+        \item Por la primera DF añadimos el conjunto $\{\attr{inquilino}, \attr{precio\_alquiler},$ $\attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}\}$, alcanzando todo $R$.
+        \item Es minimal porque suprimir cualquier atributo de la dirección física impide aplicar la primera DF (y las restantes requieren $\attr{nro\_registro}$), y suprimir $\attr{propietario}$ lo deja fuera del cierre.
+    \end{enumerate}
+    Por tanto, $K_2 = \{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}, \attr{propietario}\}$ es clave candidata.
+\end{itemize}
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{nro\_registro}, \attr{número}, \attr{piso}, \attr{propietario}$.
+    \item \textbf{Atributos no primos:} $\attr{fecha\_contrato\_alquiler}, \attr{inquilino}, \attr{precio\_alquiler}$.
+\end{itemize}
+
+\paragraph{2. Cálculo del recubrimiento minimal $F_{\min}$.}
+Partimos de $F$ y seguimos los tres pasos estándar:
+\begin{enumerate}
+    \item \textbf{Descomposición de partes derechas (singletons):}
+    \begin{itemize}
+        \item $D \to I$, $D \to P_a$, $D \to N$, $D \to F_c$
+        \item $C, N, F_c \to I$, $C, N, F_c \to P_a$
+        \item $C, N \to \attr{calle}$, $C, N \to \attr{número}$, $C, N \to \attr{bloque}$, $C, N \to \attr{piso}$
+    \end{itemize}
+    \item \textbf{Eliminación de atributos extraños en los determinantes:}
+    \begin{itemize}
+        \item En $C, N, F_c \to I$: comprobamos si $F_c$ es extraño calculando $\cierre{\{C, N\}} = \{C, N, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}, I, P_a, F_c\}$. Como $I \in \cierre{\{C, N\}}$, $\attr{fecha\_contrato\_alquiler}$ es extraño y la DF se reduce a $\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{inquilino}}$.
+        \item Análogamente, en $C, N, F_c \to P_a$, como $P_a \in \cierre{\{C, N\}}$, $F_c$ es extraño y la DF se reduce a $\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{precio\_alquiler}}$.
+        \item En $C, N \to \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}$ no hay atributos extraños ($\cierre{\{C\}}=\{C\}$ y $\cierre{\{N\}}=\{N\}$).
+        \item En $D \to N, F_c$: suprimir cualquiera de los cinco atributos de $D$ reduce el cierre a ese subconjunto trivial; no hay atributos extraños.
+    \end{itemize}
+    \item \textbf{Eliminación de dependencias redundantes:}
+    \begin{itemize}
+        \item Consideremos $D \to I$. Sin esta DF, $\cierre{D}$ incluye $N$ (por $D \to N$) y $C \in D$, por lo que con $C, N \to \attr{calle},\dots$ y $C, N \to I$ ya se deduce $I$. Luego $D \to I$ es \textbf{redundante}.
+        \item Del mismo modo, $D \to P_a$ es \textbf{redundante} porque $D \to C, N$ y $C, N \to P_a$.
+        \item Ninguna de las 8 dependencias restantes puede eliminarse sin perder su cierre correspondiente.
+    \end{itemize}
+\end{enumerate}
+Así, el recubrimiento minimal (agrupado por determinante) es:
+\[
+F_{\min} = \left\{
+\begin{array}{l}
+\df{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}}{\attr{fecha\_contrato\_alquiler}, \attr{nro\_registro}}, \\
+\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{bloque}, \attr{calle}, \attr{inquilino}, \attr{número}, \attr{piso}, \attr{precio\_alquiler}}
+\end{array}
+\right\}
+\]
+
+\paragraph{3. Respuestas justificadas a las preguntas de test.}
+\begin{itemize}
+    \item \textbf{Pregunta 1: Opción a).} Cada inmueble queda identificado por $(\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso})$ o $(\attr{ciudad}, \attr{nro\_registro})$, y en $F$ ambos determinan un único $\attr{inquilino}$. Que un inquilino sólo pudiera serlo de un inmueble (opción b) exigiría $\df{\attr{inquilino}}{\attr{ciudad}, \attr{nro\_registro}}$, que no está en $F^+$.
+    \item \textbf{Pregunta 2: Opción b).} $\attr{propietario}$ no está determinado por ninguna DF de $F^+$, luego un mismo inmueble puede aparecer en varias tuplas con distintos propietarios.
+    \item \textbf{Pregunta 3: Opción b).} La DF $\df{\attr{ciudad}, \attr{nro\_registro}}{\attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}}$ muestra que $\attr{nro\_registro}$ identifica al inmueble dentro de una $\attr{ciudad}$, pero $\ndf{\attr{nro\_registro}}{\attr{ciudad}}$ (puede repetirse entre ciudades distintas).
+    \item \textbf{Pregunta 4: Opción b).} Demostrado en el apartado 1: las claves candidatas son $\{\attr{ciudad}, \attr{nro\_registro}, \attr{propietario}\}$ y $\{\attr{ciudad}, \attr{calle}, \attr{número}, \attr{bloque}, \attr{piso}, \attr{propietario}\}$.
+    \item \textbf{Pregunta 5: Opción b).} Como $\attr{propietario}$ pertenece a \emph{todas} las claves candidatas, la regla de integridad de entidad prohíbe que tome valor nulo (\sql{NULL}); por tanto, no se puede insertar un inmueble sin conocer al menos un propietario.
+    \item \textbf{Pregunta 6: Opción c).} El esquema está únicamente en \fn{1FN}: los tres atributos no primos ($\attr{fecha\_contrato\_alquiler}$, $\attr{inquilino}$, $\attr{precio\_alquiler}$) dependen parcialmente de los subconjuntos propios $\{\attr{ciudad}, \attr{nro\_registro}\} \subsetneq K_1$ y $\{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}\} \subsetneq K_2$. Por ello incumple \fn{2FN}, y en consecuencia tampoco está en \fn{3FN} ni en \fn{FNBC}.
+    \item \textbf{Pregunta 7: Opción c).} Coincide exactamente con los 8 singletons de $F_{\min}$ obtenidos en el apartado 2, eliminando la DF redundante $\df{\attr{ciudad}, \attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}}{\attr{inquilino}, \attr{precio\_alquiler}}$ y las transitivas $\df{D}{\attr{inquilino}, \attr{precio\_alquiler}}$.
+\end{itemize}
+
+\paragraph{4. Normalización en \fn{3FN} y \fn{FNBC}.}
+\begin{itemize}
+    \item \textbf{Síntesis \fn{3FN} (sobre $F_{\min}$):}
+    \begin{itemize}
+        \item $\esqrel{R_1}{\pk{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}}, \attr{fecha\_contrato\_alquiler}, \attr{nro\_registro}}$
+        \item $\esqrel{R_2}{\pk{\attr{ciudad}, \attr{nro\_registro}}, \attr{bloque}, \attr{calle}, \attr{inquilino}, \attr{número}, \attr{piso}, \attr{precio\_alquiler}}$
+        \item $\esqrel{R_3}{\pk{\attr{ciudad}, \attr{nro\_registro}, \attr{propietario}}}$ (añadida para contener una clave candidata de $R$).
+    \end{itemize}
+    \emph{Propiedades:} reunión sin pérdida garantizada (contiene clave en $R_3$ y los enlaces cubren $F_{\min}$) y preservación total de dependencias (3/3 DFs originales preservadas).
+    \item \textbf{Descomposición en \fn{FNBC}:}
+    Al descomponer $R$ por la violación $\df{D}{\attr{fecha\_contrato\_alquiler}, \attr{inquilino}, \attr{nro\_registro}, \attr{precio\_alquiler}}$ (donde $D$ no es superclave de $R$):
+    \begin{itemize}
+        \item $\esqrel{R_1}\bigl(\pk{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}},$ \\
+              $\qquad\quad\attr{fecha\_contrato\_alquiler}, \attr{inquilino}, \attr{nro\_registro}, \attr{precio\_alquiler}\bigr)$
+        \item $\esqrel{R_2}{\pk{\attr{bloque}, \attr{calle}, \attr{ciudad}, \attr{número}, \attr{piso}, \attr{propietario}}}$
+    \end{itemize}
+    \emph{Propiedades:} en $R_1$ tanto $D$ como $\{\attr{ciudad}, \attr{nro\_registro}\}$ son claves candidatas, y $\{\attr{ciudad}, \attr{nro\_registro}, \attr{fecha\_contrato\_alquiler}\}$ es superclave, por lo que $R_1$ y $R_2$ están en \fn{FNBC}. La intersección es $D$, cuyo cierre cubre exactamente $R_1$ (reunión sin pérdida), y todas las DFs originales quedan contenidas en $R_1$ (preservación total de dependencias).
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 2: CARTELERA
+% ==============================================================================
+\subsection{Ejercicio 2: Esquema \rel{CARTELERA}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 2]
+Sea la relación $\esqrel{CARTELERA}{\attr{título}, \attr{cine}, \attr{ciudad}}$ y el conjunto de dependencias funcionales:
+\[
+F = \{ \df{\attr{cine}}{\attr{ciudad}}, \quad \df{\attr{título}, \attr{ciudad}}{\attr{cine}} \}
+\]
+Se pide:
+\begin{enumerate}
+    \item[a)] Calcular las claves candidatas.
+    \item[b)] Comprobar si está en \fn{3FN} y en \fn{FNBC}.
+    \item[c)] Indicar alguna anomalía que se puede dar en esta relación.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{a) Claves candidatas.}
+Observamos que $\attr{título}$ no aparece en el lado derecho de ninguna DF de $F$, luego debe formar parte de toda clave candidata. Probamos los pares que incluyen $\attr{título}$:
+\begin{itemize}
+    \item $\cierre{\{\attr{título}\}} = \{\attr{título}\} \neq R$.
+    \item $\cierre{\{\attr{cine}, \attr{título}\}}$: aplicando $\df{\attr{cine}}{\attr{ciudad}}$ obtenemos $\{\attr{cine}, \attr{ciudad}, \attr{título}\} = R$. Como $\cierre{\{\attr{cine}\}} = \{\attr{cine}, \attr{ciudad}\} \neq R$ y $\cierre{\{\attr{título}\}} \neq R$, $K_1 = \{\attr{cine}, \attr{título}\}$ es clave candidata.
+    \item $\cierre{\{\attr{ciudad}, \attr{título}\}}$: aplicando $\df{\attr{título}, \attr{ciudad}}{\attr{cine}}$ obtenemos $\{\attr{cine}, \attr{ciudad}, \attr{título}\} = R$. Como $\cierre{\{\attr{ciudad}\}} = \{\attr{ciudad}\} \neq R$, $K_2 = \{\attr{ciudad}, \attr{título}\}$ es clave candidata.
+\end{itemize}
+Todos los atributos $\{\attr{cine}, \attr{ciudad}, \attr{título}\}$ son \textbf{atributos primos} (no hay atributos no primos).
+
+\paragraph{b) Comprobación de \fn{3FN} y \fn{FNBC}.}
+Verificamos $F$ (que ya es minimal: ambas DFs tienen parte derecha singleton, sin atributos extraños en $\df{\attr{título}, \attr{ciudad}}{\attr{cine}}$ ni redundancias):
+\begin{itemize}
+    \item \textbf{\fn{2FN}:} Al no existir ningún atributo no primo, no puede haber dependencias parciales de atributos no primos respecto a las claves. La relación está en \fn{2FN}.
+    \item \textbf{\fn{3FN}:} Para cada DF no trivial $\df{X}{A} \in F$:
+    \begin{itemize}
+        \item $\df{\attr{cine}}{\attr{ciudad}}$: $\attr{cine}$ no es superclave, pero $\attr{ciudad}$ \textbf{es atributo primo}. Cumple \fn{3FN}.
+        \item $\df{\attr{título}, \attr{ciudad}}{\attr{cine}}$: el determinante $\{\attr{título}, \attr{ciudad}\}$ es clave candidata (superclave). Cumple \fn{3FN}.
+    \end{itemize}
+    Por tanto, \rel{CARTELERA} \textbf{está en \fn{3FN}}.
+    \item \textbf{\fn{FNBC}:} La DF no trivial $\df{\attr{cine}}{\attr{ciudad}}$ tiene como determinante $\{\attr{cine}\}$, cuyo cierre es $\{\attr{cine}, \attr{ciudad}\} \neq R$, es decir, \textbf{no es superclave}. Por tanto, \rel{CARTELERA} \textbf{NO está en \fn{FNBC}}.
+\end{itemize}
+
+\paragraph{c) Anomalías en \rel{CARTELERA}.}
+Al no estar en \fn{FNBC}, la relación almacena de forma redundante en qué $\attr{ciudad}$ se ubica cada $\attr{cine}$ cada vez que se proyecta una película:
+
+\begin{center}
+\small
+\begin{tabularx}{0.85\linewidth}{XXX}
+\toprule
+\textbf{título} & \textbf{cine} & \textbf{ciudad} \\
+\midrule
+El padrino & Broadway & Valladolid \\
+Casablanca & Broadway & Valladolid \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Anomalía de modificación:} Si el cine \emph{Broadway} cambia su ciudad registrada o se corrige un error tipográfico en su ciudad, deben actualizarse múltiples tuplas; si sólo se modifica la primera fila, se produce una inconsistencia que viola $\df{\attr{cine}}{\attr{ciudad}}$.
+    \item \textbf{Anomalía de inserción:} No se puede registrar un cine nuevo y su ciudad (por ejemplo, \emph{Manhattan} en \emph{Valladolid}) mientras no tenga ningún $\attr{título}$ en cartelera, porque $\attr{título}$ forma parte de toda clave candidata y no puede ser \sql{NULL}.
+    \item \textbf{Anomalía de borrado:} Si se retiran de cartelera todas las películas del cine \emph{Broadway} (borrando las dos tuplas de la tabla), se pierde por completo el dato de que el cine \emph{Broadway} está en \emph{Valladolid}.
+\end{itemize}
+
+\paragraph{Descomposición en \fn{3FN} vs.\ \fn{FNBC} (verificación).}
+En \fn{3FN} el esquema ya está normalizado como $\{\attr{cine}, \attr{ciudad}, \attr{título}\}$. Si descomponemos en \fn{FNBC} mediante $\df{\attr{cine}}{\attr{ciudad}}$, obtenemos:
+\[
+\esqrel{R_1}{\pk{\attr{cine}}, \attr{ciudad}}, \qquad \esqrel{R_2}{\pk{\attr{cine}, \attr{título}}}
+\]
+Esta descomposición tiene \textbf{reunión sin pérdida} ($R_1 \cap R_2 = \{\attr{cine}\}$ y $\cierre{\{\attr{cine}\}} = \{\attr{cine}, \attr{ciudad}\} = R_1$), pero \textbf{NO preserva la dependencia} $\df{\attr{título}, \attr{ciudad}}{\attr{cine}}$ (quedando sólo preservada 1 de las 2 dependencias originales).
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 3: ASIGNATURA
+% ==============================================================================
+\subsection{Ejercicio 3: Esquema \rel{ASIGNATURA}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 3]
+Sea la relación
+\[
+\esqrel{ASIGNATURA}{\attr{código}, \attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}, \attr{nro\_grupos}, \attr{año}}
+\]
+donde se almacena información sobre el código de una asignatura, el número de alumnos que tiene matriculados cada curso, el número de alumnos que se puede agrupar en cada grupo de la asignatura como máximo, y el número de grupos resultante cada año. El conjunto de dependencias funcionales que se cumplen es:
+\[
+F = \left\{
+\begin{array}{l}
+\df{\attr{código}}{\attr{nro\_alumnos/grupo}}, \\
+\df{\attr{nro\_alumno}, \attr{nro\_alumnos/grupo}}{\attr{nro\_grupos}}, \\
+\df{\attr{código}, \attr{año}}{\attr{nro\_alumnos}}
+\end{array}
+\right\}
+\]
+Se pide:
+\begin{enumerate}
+    \item[a)] Calcular las claves candidatas.
+    \item[b)] Comprobar si está en \fn{3FN} y en \fn{FNBC}.
+    \item[c)] Indicar alguna anomalía que se puede dar en esta relación.
+\end{enumerate}
+\end{enunciado}
+
+\begin{nota}[Errata en el enunciado original (\attr{nro\_alumno} vs.\ \attr{nro\_alumnos})]
+En la segunda dependencia funcional del boletín original figura el identificador \attr{nro\_alumno} en singular, mientras que en el esquema relacional y en la tercera DF el atributo se denomina \attr{nro\_alumnos} en plural. Se trata de una errata tipográfica del boletín; todos los cálculos siguientes corrigen \attr{nro\_alumno} a \attr{nro\_alumnos}.
+\end{nota}
+
+\begin{solucion}
+\paragraph{a) Claves candidatas.}
+Ni $\attr{código}$ ni $\attr{año}$ aparecen en la parte derecha de ninguna DF de $F$. Por tanto, toda clave candidata debe contener a $\{\attr{año}, \attr{código}\}$. Calculamos su cierre:
+\begin{enumerate}
+    \item Partimos de $\{\attr{año}, \attr{código}\}$.
+    \item Por $\df{\attr{código}}{\attr{nro\_alumnos/grupo}}$, añadimos $\attr{nro\_alumnos/grupo}$.
+    \item Por $\df{\attr{año}, \attr{código}}{\attr{nro\_alumnos}}$, añadimos $\attr{nro\_alumnos}$.
+    \item Con $\attr{nro\_alumnos}$ y $\attr{nro\_alumnos/grupo}$, aplicamos $\df{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}}{\attr{nro\_grupos}}$ y añadimos $\attr{nro\_grupos}$.
+\end{enumerate}
+Así, $\cierre{\{\attr{año}, \attr{código}\}} = R$. Como ningún subconjunto propio alcanza $R$, la única clave candidata es $K = \{\attr{año}, \attr{código}\}$.
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\attr{año}, \attr{código}$.
+    \item \textbf{Atributos no primos:} $\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}, \attr{nro\_grupos}$.
+\end{itemize}
+
+\paragraph{b) Comprobación de \fn{3FN} y \fn{FNBC}.}
+El conjunto $F$ ya es minimal (todas las DFs son singletons, sin atributos extraños ni redundancias):
+\begin{itemize}
+    \item \textbf{\fn{2FN}:} No se cumple. La DF $\df{\attr{código}}{\attr{nro\_alumnos/grupo}}$ es una \textbf{dependencia parcial}, pues $\{\attr{código}\} \subsetneq \{\attr{año}, \attr{código}\}$ es un subconjunto propio de la clave y $\attr{nro\_alumnos/grupo}$ es no primo.
+    \item \textbf{\fn{3FN}:} No se cumple (al no estar en \fn{2FN}). Además, violan directamente la definición de \fn{3FN}:
+    \begin{itemize}
+        \item $\df{\attr{código}}{\attr{nro\_alumnos/grupo}}$: $\attr{código}$ no es superclave y $\attr{nro\_alumnos/grupo}$ no es primo.
+        \item $\df{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}}{\attr{nro\_grupos}}$: $\{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}\}$ no es superclave (su cierre no contiene ni $\attr{año}$ ni $\attr{código}$) y $\attr{nro\_grupos}$ no es primo (dependencia transitiva respecto a la clave).
+    \end{itemize}
+    \item \textbf{\fn{FNBC}:} Tampoco se cumple, por las mismas dos DFs cuyos determinantes no son superclaves de $R$. La forma normal máxima es \fn{1FN}.
+\end{itemize}
+
+\paragraph{c) Anomalías en \rel{ASIGNATURA}.}
+Consideremos las siguientes tuplas de ejemplo:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{XXXXX}
+\toprule
+\textbf{código} & \textbf{nro\_alumnos} & \textbf{nro\_alumnos/} \textbf{grupo} & \textbf{nro\_grupos} & \textbf{año} \\
+\midrule
+TDBD & 120 & 30 & 4 & 2024 \\
+TDBD & 150 & 30 & 5 & 2025 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Anomalía de modificación:} El valor $\attr{nro\_alumnos/grupo} = 30$ de la asignatura \texttt{TDBD} se repite para cada $\attr{año}$. Si se cambia el máximo por grupo a $25$, deben actualizarse todas las filas de \texttt{TDBD}; una actualización parcial rompería $\df{\attr{código}}{\attr{nro\_alumnos/grupo}}$.
+    \item \textbf{Anomalía de inserción:} No se puede registrar el tamaño máximo de grupo de una asignatura nueva antes de abrir su matrícula en un $\attr{año}$ concreto, ya que $\attr{año}$ pertenece a la única clave candidata y no admite \sql{NULL}.
+    \item \textbf{Anomalía de borrado:} Si se eliminan los registros históricos de matrícula de \texttt{TDBD} (por ejemplo, de 2024 y 2025), se pierde también la regla general de cuántos alumnos caben por grupo en \texttt{TDBD} ($\attr{nro\_alumnos/grupo} = 30$) y la tabla de conversión $(\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}) \mapsto \attr{nro\_grupos}$.
+\end{itemize}
+
+\paragraph{Normalización en \fn{3FN} y \fn{FNBC}.}
+\begin{itemize}
+    \item \textbf{Síntesis \fn{3FN}:} Como $F_{\min}$ tiene 3 DFs y ninguna es redundante ni contiene a otra tras agrupar, obtenemos tres relaciones (la primera ya contiene la clave candidata $\{\attr{año}, \attr{código}\}$):
+    \begin{itemize}
+        \item $\esqrel{R_1}{\pk{\attr{año}, \attr{código}}, \attr{nro\_alumnos}}$
+        \item $\esqrel{R_2}{\pk{\attr{código}}, \attr{nro\_alumnos/grupo}}$
+        \item $\esqrel{R_3}{\pk{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}}, \attr{nro\_grupos}}$
+    \end{itemize}
+    Esta descomposición tiene \textbf{reunión sin pérdida} y \textbf{preserva todas las dependencias} (3/3), aunque $R_1, R_2, R_3$ también están en \fn{FNBC} respecto a las DFs proyectadas en ellas.
+    \item \textbf{Descomposición binaria \fn{FNBC} estándar:} Si aplicamos el algoritmo de descomposición \fn{FNBC} eligiendo descomponer primero por $\df{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}}{\attr{nro\_grupos}}$ o por $\df{\attr{código}}{\attr{nro\_alumnos/grupo}}$ sin seguir el orden de síntesis, puede obtenerse una descomposición como $R_1(\pk{\attr{año}, \attr{código}}, \attr{nro\_alumnos})$, $R_2(\pk{\attr{código}, \attr{nro\_alumnos}}, \attr{nro\_grupos})$ y $R_3(\pk{\attr{código}}, \attr{nro\_alumnos/grupo})$, que tiene \textbf{reunión sin pérdida} pero \textbf{pierde} la DF $\df{\attr{nro\_alumnos}, \attr{nro\_alumnos/grupo}}{\attr{nro\_grupos}}$ (como advierte \texttt{verificacion\_T8.json}). Por ello es preferible la solución obtenida por síntesis \fn{3FN}, que además cumple \fn{FNBC} y preserva las 3 dependencias.
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 4: NEWS
+% ==============================================================================
+\subsection{Ejercicio 4: Esquema \rel{NEWS}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 4]
+Sea el esquema relacional
+\[
+\esqrel{NEWS}{\attr{userid}, \attr{nombre}, \attr{tipo}, \attr{fecha\_alta}, \attr{nr}, \attr{titulo}, \attr{texto}, \attr{fecha}, \attr{fich}}
+\]
+Para cada noticia se almacena: identificador del usuario que introduce la noticia (\attr{userid}), nombre (\attr{nombre}), tipo (\attr{tipo}), fecha de alta (\attr{fecha\_alta}), número único asignado a la noticia (\attr{nr}), título (\attr{titulo}), contenido (\attr{texto}), fecha de creación (\attr{fecha}) y fichero adjunto (\attr{fich}). Cada noticia puede tener varios ficheros (tantas tuplas como ficheros tenga asociados). \attr{userid} es único por usuario (asignado en el alta junto a sus datos personales). Cada noticia tiene un único título, una única fecha de creación y la crea un único usuario. El mismo fichero puede haberse adjuntado en varias noticias. No hay dos noticias cuyo título coincida, ni tampoco cuyo texto coincida.
+Se pide:
+\begin{enumerate}
+    \item Proporcionar las dependencias funcionales que cumplen los atributos de este esquema.
+    \item Encontrar las claves candidatas del esquema.
+    \item ¿Este esquema tiene anomalías de inserción, modificación y borrado? Si es así, dar un ejemplo de cada una de ellas.
+    \item Dar una descomposición con los esquemas en \fn{3FN}.
+    \item Dar una descomposición con los esquemas en \fn{FNBC}.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{1. Dependencias funcionales.}
+Traduciendo cada regla semántica del enunciado:
+\begin{itemize}
+    \item ``\attr{userid} es un identificador único para el usuario\dots junto con el resto de sus datos personales'':
+    \[
+    \df{\attr{userid}}{\attr{nombre}, \attr{tipo}, \attr{fecha\_alta}}
+    \]
+    \item ``número único asignado a la noticia (\attr{nr})\dots cada noticia tiene un único título, un contenido, una única fecha de creación y la crea un único usuario'':
+    \[
+    \df{\attr{nr}}{\attr{titulo}, \attr{texto}, \attr{fecha}, \attr{userid}}
+    \]
+    \item ``no hay dos noticias cuyo título coincida, ni tampoco cuyo texto coincida'':
+    \[
+    \df{\attr{titulo}}{\attr{nr}}, \qquad \df{\attr{texto}}{\attr{nr}}
+    \]
+    \item Respecto a $\attr{fich}$: una noticia puede tener varios ficheros y un fichero puede estar en varias noticias (relación N:M), luego $\ndf{\attr{nr}}{\attr{fich}}$ y $\ndf{\attr{fich}}{\attr{nr}}$.
+\end{itemize}
+Por tanto, $F = \{ \df{\attr{userid}}{\attr{nombre}, \attr{tipo}, \attr{fecha\_alta}};\; \df{\attr{nr}}{\attr{fecha}, \attr{texto}, \attr{titulo}, \attr{userid}};\; \df{\attr{titulo}}{\attr{nr}};\; \df{\attr{texto}}{\attr{nr}} \}$, que ya constituye un recubrimiento minimal $F_{\min}$ tras descomponer en singletons (ningún determinante tiene más de un atributo y ninguna DF es derivable de las restantes).
+
+\paragraph{2. Claves candidatas.}
+El atributo $\attr{fich}$ no aparece en el lado derecho de ninguna DF de $F$, por lo que pertenece a toda clave candidata. Por otro lado, $\attr{nr}$, $\attr{titulo}$ y $\attr{texto}$ son equivalentes entre sí ($\attr{nr} \leftrightarrow \attr{titulo} \leftrightarrow \attr{texto}$) y determinan a $\{\attr{fecha}, \attr{userid}\}$ y transitivamente a $\{\attr{nombre}, \attr{tipo}, \attr{fecha\_alta}\}$:
+\begin{itemize}
+    \item $\cierre{\{\attr{nr}, \attr{fich}\}} = \{\attr{nr}, \attr{fich}, \attr{titulo}, \attr{texto}, \attr{fecha}, \attr{userid}, \attr{nombre}, \attr{tipo}, \attr{fecha\_alta}\} = R$.
+    \item $\cierre{\{\attr{titulo}, \attr{fich}\}} = R$.
+    \item $\cierre{\{\attr{texto}, \attr{fich}\}} = R$.
+\end{itemize}
+Ningún subconjunto propio de estos pares alcanza $R$ (sin $\attr{fich}$ no se obtiene $\attr{fich}$, y $\cierre{\{\attr{fich}\}} = \{\attr{fich}\}$). Así, las \textbf{claves candidatas} son:
+\[
+K_1 = \{\attr{fich}, \attr{nr}\}, \qquad K_2 = \{\attr{fich}, \attr{titulo}\}, \qquad K_3 = \{\attr{fich}, \attr{texto}\}
+\]
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\attr{fich}, \attr{nr}, \attr{texto}, \attr{titulo}$.
+    \item \textbf{Atributos no primos:} $\attr{fecha}, \attr{fecha\_alta}, \attr{nombre}, \attr{tipo}, \attr{userid}$.
+\end{itemize}
+
+\paragraph{3. Análisis de forma normal y anomalías.}
+El esquema está únicamente en \fn{1FN}: los cinco atributos no primos dependen parcialmente de $\{\attr{nr}\} \subsetneq K_1$ (y análogamente de $\{\attr{titulo}\} \subsetneq K_2$ y $\{\attr{texto}\} \subsetneq K_3$), violando \fn{2FN}. Además, $\df{\attr{userid}}{\attr{nombre}, \attr{tipo}, \attr{fecha\_alta}}$ y $\df{\attr{nr}}{\attr{fecha}, \attr{userid}}$ violan \fn{3FN} y \fn{FNBC}.
+
+Consideremos la siguiente instancia de ejemplo en \rel{NEWS}:
+
+\begin{center}
+\scriptsize
+\begin{tabularx}{\linewidth}{lllllllll}
+\toprule
+\textbf{userid} & \textbf{nombre} & \textbf{tipo} & \textbf{fecha\_alta} & \textbf{nr} & \textbf{titulo} & \textbf{texto} & \textbf{fecha} & \textbf{fich} \\
+\midrule
+u01 & Ana Ruiz & Editor & 2023-01-10 & 101 & Nueva ley & Contenido A & 2025-03-01 & doc1.pdf \\
+u01 & Ana Ruiz & Editor & 2023-01-10 & 101 & Nueva ley & Contenido A & 2025-03-01 & img1.png \\
+u02 & Luis Gil & Autor & 2024-05-12 & 102 & Cierre fiscal & Contenido B & 2025-03-02 & doc1.pdf \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Anomalía de inserción:} No se puede dar de alta a un usuario nuevo (\texttt{u03}, \emph{Marta Vega}) si todavía no ha redactado ninguna noticia con fichero adjunto, ya que $\attr{nr}$ y $\attr{fich}$ son clave y no pueden ser \sql{NULL}. Igualmente, no se puede insertar una noticia sin adjuntar al menos un $\attr{fich}$.
+    \item \textbf{Anomalía de modificación:} Los datos de \texttt{u01} (\emph{Ana Ruiz}, \emph{Editor}, \texttt{2023-01-10}) y el título/texto/fecha de la noticia \texttt{101} están duplicados en dos filas. Si \texttt{u01} cambia de $\attr{tipo}$ a \emph{Admin} y sólo se actualiza la primera fila, se produce inconsistencia.
+    \item \textbf{Anomalía de borrado:} Si se elimina la tupla de la noticia \texttt{102} (por ejemplo, al desvincular \texttt{doc1.pdf}), se pierde por completo la información de que existe el usuario \texttt{u02} (\emph{Luis Gil}, \emph{Autor}, dado de alta el \texttt{2024-05-12}).
+\end{itemize}
+
+\paragraph{4. Descomposición en \fn{3FN} (algoritmo de síntesis).}
+Agrupando $F_{\min}$ por determinantes y añadiendo una relación para la clave candidata $\{\attr{fich}, \attr{nr}\}$ (ningún esquema derivado de $F_{\min}$ contiene a $\attr{fich}$):
+\begin{itemize}
+    \item $\esqrel{R_1}{\pk{\attr{nr}}, \attr{titulo}, \attr{texto}, \attr{fecha}, \fk{\attr{userid}}}$ (con claves alternativas $\attr{titulo}$ y $\attr{texto}$)
+    \item $\esqrel{R_2}{\pk{\attr{userid}}, \attr{nombre}, \attr{tipo}, \attr{fecha\_alta}}$
+    \item $\esqrel{R_3}{\pk{\fk{\attr{nr}}, \attr{fich}}}$
+\end{itemize}
+\emph{Propiedades:} reunión sin pérdida ($R_3$ contiene la clave candidata de $R$, $R_1 \cap R_2 = \{\attr{userid}\}$ es clave en $R_2$ y $R_1 \cap R_3 = \{\attr{nr}\}$ es clave en $R_1$) y preservación total de dependencias (4/4 DFs originales preservadas).
+
+\paragraph{5. Descomposición en \fn{FNBC}.}
+Partiendo de \rel{NEWS}:
+\begin{enumerate}
+    \item Violación $\df{\attr{userid}}{\attr{nombre}, \attr{tipo}, \attr{fecha\_alta}}$ ($\attr{userid}$ no es superclave): dividimos en $R_2(\pk{\attr{userid}}, \attr{nombre}, \attr{tipo}, \attr{fecha\_alta})$ y $R'(\attr{userid}, \attr{nr}, \attr{titulo}, \attr{texto}, \attr{fecha}, \attr{fich})$.
+    \item En $R'$, la DF $\df{\attr{nr}}{\attr{titulo}, \attr{texto}, \attr{fecha}, \attr{userid}}$ tiene determinante $\attr{nr}$, que no es superclave de $R'$ (falta $\attr{fich}$): dividimos $R'$ en $R_1(\pk{\attr{nr}}, \attr{titulo}, \attr{texto}, \attr{fecha}, \fk{\attr{userid}})$ y $R_3(\pk{\fk{\attr{nr}}, \attr{fich}})$.
+\end{enumerate}
+Comprobamos las tres relaciones resultantes: en $R_1$, todos los determinantes ($\attr{nr}, \attr{titulo}, \attr{texto}$) son superclaves de $R_1$; en $R_2$, $\attr{userid}$ es clave; en $R_3$, la clave es $\{\attr{fich}, \attr{nr}\}$ y no hay DFs no triviales. Por tanto, la descomposición en \fn{FNBC} \textbf{coincide con la de \fn{3FN}}, mantiene la \textbf{reunión sin pérdida} y \textbf{preserva todas las dependencias funcionales}.
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 5: BIBLIOTECA
+% ==============================================================================
+\subsection{Ejercicio 5: Esquema \rel{BIBLIOTECA}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 5]
+Sea el esquema relacional $\esqrel{R}{P, F, U, I, O, C, D}$, donde:
+\begin{itemize}
+    \item $P$: código de un préstamo en una biblioteca;
+    \item $F$: fecha del préstamo;
+    \item $U$: código del usuario lector a quien le fue concedido el préstamo;
+    \item $I$: número de registro del ejemplar prestado;
+    \item $O$: título de la obra involucrada;
+    \item $C$: número de ejemplar de la obra (puede haber más de un ejemplar de una misma obra);
+    \item $D$: fecha prevista de devolución.
+\end{itemize}
+En cada préstamo se puede retirar más de un libro. Por otro lado, se sabe que hay obras diferentes cuyo título coincide. Sin embargo, el número de ejemplar y el número de registro son únicos para cada ejemplar.
+\begin{enumerate}
+    \item Proponer un conjunto de dependencias funcionales que se verifiquen en el problema.
+    \item Determinar las claves de $R$.
+    \item Descomponer, sin pérdida de información y garantizando la preservación de todas las dependencias funcionales, en esquemas en \fn{3FN}.
+\end{enumerate}
+\end{enunciado}
+
+\begin{nota}[Ambigüedad del enunciado y dos hipótesis de modelado (A y B)]
+El enunciado admite dos interpretaciones habituales en los boletines de la asignatura respecto a la fecha de devolución $D$ y al alcance de la unicidad de $C$:
+\begin{itemize}
+    \item \textbf{Hipótesis A (devolución global del préstamo y $I \leftrightarrow C$):} la fecha prevista de devolución $D$ es única para todo el préstamo ($\df{P}{D}$), y tanto el número de registro $I$ como el número de ejemplar $C$ identifican unívocamente al ejemplar ($\df{I}{C, O}$ y $\df{C}{I, O}$).
+    \item \textbf{Hipótesis B (devolución por ejemplar prestado y $I$ único):} la fecha de devolución $D$ depende de cada ejemplar dentro del préstamo ($\df{I, P}{D}$), mientras que $I$ determina al ejemplar y su obra ($\df{I}{C, O}$) pero $C$ no determina globalmente a $I$.
+\end{itemize}
+A continuación se desarrollan y verifican de forma completa ambas hipótesis.
+\end{nota}
+
+\begin{solucion}
+\subsubsection*{Resolución bajo la Hipótesis A ($\df{P}{D, F, U}$ y $I \leftrightarrow C$)}
+\paragraph{1. Dependencias funcionales y recubrimiento minimal.}
+\begin{itemize}
+    \item Cada préstamo tiene una fecha, un usuario y una fecha de devolución: $\df{P}{D, F, U}$.
+    \item Al ser $I$ y $C$ únicos para cada ejemplar (y aunque haya obras distintas con el mismo título $O$, cada ejemplar concreto corresponde a una única obra de título $O$): $\df{I}{C, O}$ y $\df{C}{I, O}$. Nótese que $\ndf{O}{I}$ y $\ndf{O}{C}$ porque distintas obras pueden tener el mismo título y una obra varios ejemplares.
+\end{itemize}
+De $F_A = \{\df{P}{D, F, U};\; \df{I}{C, O};\; \df{C}{I, O}\}$ obtenemos el recubrimiento minimal $F_{A,\min}$ eliminando la DF transitiva redundante $\df{I}{O}$ (deducible mediante $\df{I}{C}$ y $\df{C}{O}$, aunque simétricamente podría conservarse $\df{I}{O}$ y eliminar $\df{C}{O}$):
+\[
+F_{A,\min} = \{ \df{C}{I, O}, \quad \df{I}{C}, \quad \df{P}{D, F, U} \}
+\]
+
+\paragraph{2. Claves candidatas y forma normal.}
+Ni $P$ ni $\{C, I\}$ se determinan mutuamente, pues un préstamo puede incluir varios ejemplares y un ejemplar puede prestarse en varios préstamos. Calculamos cierres:
+\begin{itemize}
+    \item $\cierre{\{C, P\}} = \{C, P, I, O, D, F, U\} = R$, y ningún subconjunto propio cubre $R$ ($\cierre{\{C\}}=\{C, I, O\}$, $\cierre{\{P\}}=\{P, D, F, U\}$).
+    \item $\cierre{\{I, P\}} = \{I, P, C, O, D, F, U\} = R$, igualmente minimal.
+\end{itemize}
+Luego las \textbf{claves candidatas} son $K_1 = \{C, P\}$ y $K_2 = \{I, P\}$. Los atributos primos son $\{C, I, P\}$ y los no primos $\{D, F, O, U\}$. El esquema está únicamente en \fn{1FN} (viola \fn{2FN} por las dependencias parciales $\df{P}{D, F, U}$ y $\df{C}{O}$ respecto a $\{C, P\}$, así como $\df{I}{O}$ respecto a $\{I, P\}$; también viola \fn{3FN} y \fn{FNBC}).
+
+\paragraph{3. Descomposición en \fn{3FN} (y comparación con \fn{FNBC}).}
+Aplicando el algoritmo de síntesis sobre $F_{A,\min}$ (y añadiendo la clave candidata $\{C, P\}$, pues ningún bloque de $F_{A,\min}$ contiene una clave de $R$):
+\[
+\esqrel{R_1}{\pk{C}, I, O}, \qquad \esqrel{R_2}{\pk{P}, D, F, U}, \qquad \esqrel{R_3}{\pk{\fk{C}, \fk{P}}}
+\]
+(En \fn{FNBC} se obtiene una descomposición equivalente eligiendo $I$ como atributo de enlace: $R_1(\pk{C}, I, O)$, $R_2(\pk{P}, D, F, U)$ y $R_3'(\pk{\fk{I}, \fk{P}})$).
+\begin{itemize}
+    \item \textbf{Reunión sin pérdida:} Sí, porque $R_3$ contiene una clave candidata de $R$ y las intersecciones $R_1 \cap R_3 = \{C\}$ (clave de $R_1$) y $R_2 \cap R_3 = \{P\}$ (clave de $R_2$) reconstruyen $R$ sin tuplas espurias.
+    \item \textbf{Preservación de dependencias:} Sí, se preservan las 3 dependencias de $F_A$ ($\df{C}{I, O}$ y $\df{I}{C, O}$ quedan íntegras en $R_1$, y $\df{P}{D, F, U}$ en $R_2$). Además, todos los esquemas están en \fn{FNBC}.
+\end{itemize}
+
+\subsubsection*{Resolución bajo la Hipótesis B ($\df{I, P}{D}$ y $I \to C, O$)}
+\paragraph{1. Dependencias funcionales y recubrimiento minimal.}
+\[
+F_B = F_{B,\min} = \{ \df{P}{F, U}, \quad \df{I, P}{D}, \quad \df{I}{C, O} \}
+\]
+Todas las partes derechas (tras separar en singletons) carecen de atributos extraños y ninguna DF es redundante.
+
+\paragraph{2. Clave candidata y forma normal.}
+Ni $I$ ni $P$ aparecen en el lado derecho de ninguna DF de $F_B$, por lo que ambos son imprescindibles. Calculamos $\cierre{\{I, P\}} = \{I, P, F, U, D, C, O\} = R$. Luego la única clave candidata es $K = \{I, P\}$ (primos: $\{I, P\}$; no primos: $\{C, D, F, O, U\}$).
+El esquema está en \fn{1FN}: viola \fn{2FN} porque $\df{P}{F, U}$ y $\df{I}{C, O}$ son dependencias parciales de la clave $\{I, P\}$ hacia atributos no primos (y por ello tampoco está en \fn{3FN} ni en \fn{FNBC}).
+
+\paragraph{3. Descomposición en \fn{3FN} (que coincide con \fn{FNBC}).}
+Aplicando síntesis \fn{3FN} sobre $F_{B,\min}$:
+\[
+\esqrel{R_1}{\pk{I}, C, O}, \qquad \esqrel{R_2}{\pk{\fk{I}, \fk{P}}, D}, \qquad \esqrel{R_3}{\pk{P}, F, U}
+\]
+La relación $R_2$ ya contiene la clave candidata $\{I, P\}$ de $R$.
+\begin{itemize}
+    \item \textbf{Reunión sin pérdida:} Sí ($R_2$ contiene la clave global $\{I, P\}$, $R_1 \cap R_2 = \{I\}$ es clave de $R_1$ y $R_2 \cap R_3 = \{P\}$ es clave de $R_3$).
+    \item \textbf{Preservación de dependencias:} Sí (3/3 dependencias preservadas en $R_1, R_2, R_3$).
+    \item \textbf{Forma normal resultante:} Los tres esquemas están en \fn{3FN} y también en \fn{FNBC}.
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 6: R(A, B, C, D)
+% ==============================================================================
+\subsection{Ejercicio 6: Esquema \texorpdfstring{$R(A, B, C, D)$}{R(A, B, C, D)}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 6]
+Dado el esquema de relación $R(\mu, \sigma)$ donde $\mu = \{A, B, C, D\}$ y $\sigma = \{\df{AD}{C},\; \df{C}{B},\; \df{C}{D}\}$.
+\begin{enumerate}
+    \item[a)] ¿En qué forma normal se encuentra este esquema?
+    \item[b)] Encontrar una descomposición que tenga los esquemas en \fn{FNBC}. ¿La descomposición conserva las dependencias?
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{a) Claves candidatas y forma normal.}
+El atributo $A$ no figura en la parte derecha de ninguna dependencia de $\sigma$, por lo que pertenece necesariamente a toda clave candidata. Probamos cierres a partir de $A$:
+\begin{itemize}
+    \item $\cierre{\{A\}} = \{A\} \neq \mu$.
+    \item $\cierre{\{A, C\}} = \{A, C, B, D\} = \mu$ (por $\df{C}{B}$ y $\df{C}{D}$). Minimal, pues $\cierre{\{C\}} = \{B, C, D\} \neq \mu$.
+    \item $\cierre{\{A, D\}} = \{A, D, C, B\} = \mu$ (por $\df{AD}{C}$ y luego $\df{C}{B}$). Minimal, pues $\cierre{\{D\}} = \{D\} \neq \mu$.
+    \item $\cierre{\{A, B\}} = \{A, B\} \neq \mu$.
+\end{itemize}
+Luego las \textbf{claves candidatas} son $K_1 = \{A, C\}$ y $K_2 = \{A, D\}$.
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\{A, C, D\}$. \textbf{Atributos no primos:} $\{B\}$.
+\end{itemize}
+Comprobamos las formas normales:
+\begin{itemize}
+    \item \textbf{\fn{1FN}:} Se asume que todos los dominios son atómicos.
+    \item \textbf{\fn{2FN}:} \textbf{No se cumple.} El atributo no primo $B$ depende parcialmente de la clave $K_1 = \{A, C\}$ mediante $\df{C}{B}$, siendo $\{C\} \subsetneq \{A, C\}$.
+    \item \textbf{\fn{3FN} y \fn{FNBC}:} Tampoco se cumplen ($\df{C}{B}$ viola \fn{3FN} porque $C$ no es superclave y $B$ es no primo; $\df{C}{B}$ y $\df{C}{D}$ violan \fn{FNBC} porque $C$ no es superclave).
+\end{itemize}
+Por tanto, el esquema se encuentra únicamente en \textbf{\fn{1FN}}.
+
+\paragraph{b) Descomposición en \fn{FNBC} y análisis de propiedades.}
+Aplicamos el algoritmo de descomposición en \fn{FNBC}:
+\begin{enumerate}
+    \item En $R(A, B, C, D)$, la DF $\df{C}{B, D}$ viola \fn{FNBC} porque $\cierre{\{C\}} = \{B, C, D\} \neq \mu$ ($C$ no es superclave).
+    \item Descomponemos $R$ en:
+    \[
+    R_1 = \cierre{\{C\}} = (\pk{C}, B, D), \qquad R_2 = (R \setminus \{B, D\}) \cup \{C\} = (\pk{A, C})
+    \]
+    \item Verificamos ambos esquemas:
+    \begin{itemize}
+        \item En $R_1(B, C, D)$: las DFs proyectadas son $\df{C}{B, D}$, y $C$ es superclave de $R_1$. Está en \fn{FNBC}.
+        \item En $R_2(A, C)$: no existen DFs no triviales proyectadas sobre $\{A, C\}$, siendo $\{A, C\}$ clave. Está en \fn{FNBC}.
+    \end{itemize}
+\end{enumerate}
+\begin{itemize}
+    \item \textbf{Reunión sin pérdida:} Sí. $R_1 \cap R_2 = \{C\}$, y $\cierre{\{C\}} = \{B, C, D\} = R_1$.
+    \item \textbf{Preservación de dependencias:} \textbf{NO conserva todas las dependencias.} Las DFs $\df{C}{B}$ y $\df{C}{D}$ quedan preservadas en $R_1$, pero la dependencia $\df{AD}{C}$ \textbf{se pierde} porque sus atributos $A$ y $D$ quedan separados entre $R_2$ y $R_1$ ($\left(\pi_{R_1}(\sigma) \cup \pi_{R_2}(\sigma)\right)^+$ no contiene $\df{AD}{C}$).
+\end{itemize}
+\emph{Nota comparativa:} La síntesis en \fn{3FN} produciría $R_1'(\pk{C}, B, D)$ y $R_2'(A, C, D)$ (con claves $\{A, C\}$ y $\{A, D\}$), que \textbf{sí} preserva todas las dependencias ($\df{AD}{C}$ en $R_2'$) y tiene reunión sin pérdida, quedando en \fn{3FN} pero no en \fn{FNBC} (por $\df{C}{D}$ en $R_2'$).
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 7: CONEXION
+% ==============================================================================
+\subsection{Ejercicio 7: Esquema \rel{CONEXION}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 7]
+Sea el esquema de relación
+\[
+\esqrel{CONEXION}{\attr{userid}, \attr{id\_maq}, \attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{nombre\_servidor}}
+\]
+donde en cada tupla se almacenan los datos de una conexión: usuario que hizo la conexión (\attr{userid}), máquina desde la que se conectó (\attr{ip\_maq}), fecha de la conexión, hora de la conexión, servidor al que se conectó (\attr{ip\_servidor}) y nombre de este servidor (\attr{nombre\_servidor}).
+Se pide:
+\begin{enumerate}
+    \item[a)] Identificar posibles anomalías de inserción, modificación y borrado, proporcionando al menos un ejemplo de cada uno de estos tipos.
+    \item[b)] Enumerar las dependencias funcionales de este esquema y obtener las claves candidatas a partir de dichas dependencias.
+    \item[c)] A partir de lo anterior, encontrar una descomposición de la relación que tenga las mejores propiedades, indicando la forma normal resultante.
+\end{enumerate}
+\textbf{Nota del enunciado:} El mismo usuario puede hacer múltiples conexiones desde la misma máquina al mismo servidor en el mismo día. Sin embargo, el mismo usuario no puede conectarse al mismo servidor desde varias máquinas simultáneamente. Además desde la misma máquina pueden conectarse varios usuarios diferentes. Por otro lado, tanto la IP como el nombre de cada servidor son únicos.
+\end{enunciado}
+
+\begin{nota}[Errata en el enunciado original (\attr{ip\_maq} vs.\ \attr{id\_maq})]
+En la cabecera del esquema aparece el atributo \attr{id\_maq}, mientras que dos líneas más abajo el texto descriptivo lo menciona entre paréntesis como (\attr{ip\_maq}). Se mantiene el nombre oficial del esquema \attr{id\_maq} en toda la resolución.
+\end{nota}
+
+\begin{solucion}
+\paragraph{b) Dependencias funcionales y claves candidatas.}
+Analizamos primero el dominio del problema (apartado b) para fundamentar formalmente las anomalías del apartado a):
+\begin{itemize}
+    \item ``Tanto la IP como el nombre de cada servidor son únicos'':
+    \[
+    \df{\attr{ip\_servidor}}{\attr{nombre\_servidor}}, \qquad \df{\attr{nombre\_servidor}}{\attr{ip\_servidor}}
+    \]
+    \item ``El mismo usuario no puede conectarse al mismo servidor desde varias máquinas simultáneamente'': fijados el usuario, el servidor y el instante $(\attr{fecha}, \attr{hora})$, la máquina origen queda determinada unívocamente:
+    \[
+    \df{\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{userid}}{\attr{id\_maq}}
+    \]
+    (y equivalentemente sustituyendo $\attr{ip\_servidor}$ por $\attr{nombre\_servidor}$).
+    \item Contrariamente: que un usuario realice varias conexiones en el mismo día desde la misma máquina al mismo servidor descarta $\df{\attr{userid}, \attr{id\_maq}, \attr{ip\_servidor}, \attr{fecha}}{\attr{hora}}$; y que varios usuarios se conecten desde la misma máquina descarta $\df{\attr{fecha}, \attr{hora}, \attr{id\_maq}, \attr{ip\_servidor}}{\attr{userid}}$.
+\end{itemize}
+Por tanto, $F = \{ \df{\attr{ip\_servidor}}{\attr{nombre\_servidor}};\; \df{\attr{nombre\_servidor}}{\attr{ip\_servidor}};\; \df{\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{userid}}{\attr{id\_maq}} \}$ (que ya coincide con $F_{\min}$).
+
+Los atributos $\attr{fecha}$, $\attr{hora}$ y $\attr{userid}$ no figuran en ninguna parte derecha de $F$, por lo que pertenecen a toda clave candidata. Además, debe incluirse al menos $\attr{ip\_servidor}$ o $\attr{nombre\_servidor}$ para determinar al otro y completar la parte izquierda que determina $\attr{id\_maq}$:
+\begin{itemize}
+    \item $\cierre{\{\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{userid}\}} = \{\attr{fecha}, \attr{hora}, \attr{ip\_servidor},$ $\attr{userid}, \attr{nombre\_servidor}, \attr{id\_maq}\} = R$.
+    \item $\cierre{\{\attr{fecha}, \attr{hora}, \attr{nombre\_servidor}, \attr{userid}\}} = \{\attr{fecha}, \attr{hora}, \attr{nombre\_servidor},$ $\attr{userid}, \attr{ip\_servidor}, \attr{id\_maq}\} = R$.
+\end{itemize}
+Ningún subconjunto propio alcanza $R$. Luego las \textbf{claves candidatas} son:
+\[
+K_1 = \{\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{userid}\}, \qquad K_2 = \{\attr{fecha}, \attr{hora}, \attr{nombre\_servidor}, \attr{userid}\}
+\]
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{nombre\_servidor}, \attr{userid}$.
+    \item \textbf{Atributo no primo:} $\attr{id\_maq}$.
+\end{itemize}
+El esquema está en \fn{3FN} (el único atributo no primo $\attr{id\_maq}$ depende de la clave completa y en $\attr{ip\_servidor} \leftrightarrow \attr{nombre\_servidor}$ ambos lados derechos son primos), pero \textbf{NO está en \fn{FNBC}} porque ni $\attr{ip\_servidor}$ ni $\attr{nombre\_servidor}$ son superclaves de $R$.
+
+\paragraph{a) Anomalías en \rel{CONEXION}.}
+La violación de \fn{FNBC} por la asociación biyectiva entre $\attr{ip\_servidor}$ y $\attr{nombre\_servidor}$ provoca redundancia entre conexiones al mismo servidor:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{llllll}
+\toprule
+\textbf{userid} & \textbf{id\_maq} & \textbf{fecha} & \textbf{hora} & \textbf{ip\_servidor} & \textbf{nombre\_servidor} \\
+\midrule
+ana & PC-01 & 2025-04-01 & 09:00:00 & 10.0.0.5 & srv-bd \\
+luis & PC-04 & 2025-04-01 & 09:15:00 & 10.0.0.5 & srv-bd \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Anomalía de inserción:} No se puede dar de alta la correspondencia de un servidor nuevo (\texttt{10.0.0.9} $\leftrightarrow$ \texttt{srv-web}) hasta que algún usuario realice al menos una conexión a él, ya que $\attr{userid}, \attr{fecha}, \attr{hora}$ forman parte de toda clave candidata y no pueden ser \sql{NULL}.
+    \item \textbf{Anomalía de modificación:} Si el servidor \texttt{10.0.0.5} cambia de nombre a \texttt{srv-datos}, es necesario actualizar todas las filas históricas que lo referencian; si sólo se actualiza la primera tupla, se introduce una inconsistencia que viola $\df{\attr{ip\_servidor}}{\attr{nombre\_servidor}}$.
+    \item \textbf{Anomalía de borrado:} Si se purgan las conexiones registradas al servidor \texttt{10.0.0.5} (borrando ambas tuplas), se pierde por completo la asociación entre la IP \texttt{10.0.0.5} y el nombre \texttt{srv-bd}.
+\end{itemize}
+
+\paragraph{c) Descomposición óptima y forma normal resultante.}
+Aplicando la descomposición en \fn{FNBC} mediante la DF violadora $\df{\attr{ip\_servidor}}{\attr{nombre\_servidor}}$ (equivalente también a la síntesis \fn{3FN} normalizada a \fn{FNBC}):
+\[
+\esqrel{R_1}{\pk{\attr{fecha}, \attr{hora}, \fk{\attr{ip\_servidor}}, \attr{userid}}, \attr{id\_maq}}, \qquad
+\esqrel{R_2}{\pk{\attr{ip\_servidor}}, \attr{nombre\_servidor}}
+\]
+(En $R_2$, $\attr{nombre\_servidor}$ es clave alternativa).
+\begin{itemize}
+    \item \textbf{Forma normal resultante:} \textbf{\fn{FNBC}} en ambos esquemas (en $R_1$ el único determinante es $K_1$; en $R_2$ tanto $\attr{ip\_servidor}$ como $\attr{nombre\_servidor}$ son claves candidatas).
+    \item \textbf{Reunión sin pérdida:} Sí, porque $R_1 \cap R_2 = \{\attr{ip\_servidor}\}$ y $\cierre{\{\attr{ip\_servidor}\}} = \{\attr{ip\_servidor}, \attr{nombre\_servidor}\} = R_2$.
+    \item \textbf{Preservación de dependencias:} Sí, se preservan las 3 dependencias originales ($\df{\attr{fecha}, \attr{hora}, \attr{ip\_servidor}, \attr{userid}}{\attr{id\_maq}}$ en $R_1$, y $\attr{ip\_servidor} \leftrightarrow \attr{nombre\_servidor}$ en $R_2$).
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 8: PARCELA
+% ==============================================================================
+\subsection{Ejercicio 8: Esquema \rel{PARCELA}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 8]
+Sea el esquema de relación
+\[
+\esqrel{PARCELA}{\attr{Parcela}, \attr{Superficie}, \attr{Tipo}, \attr{Población}, \attr{TasaRustica}, \attr{TasaUrbana}, \attr{Impuesto}}
+\]
+y el conjunto de dependencias funcionales:
+\[
+F = \left\{
+\begin{array}{l}
+\df{\attr{Parcela}}{\attr{Superficie}, \attr{Tipo}, \attr{Población}}, \\
+\df{\attr{Superficie}, \attr{Tipo}, \attr{Población}}{\attr{Impuesto}}, \\
+\df{\attr{Población}}{\attr{TasaRustica}, \attr{TasaUrbana}}, \\
+\df{\attr{Parcela}, \attr{Población}}{\attr{Impuesto}}
+\end{array}
+\right\}
+\]
+Se pide:
+\begin{enumerate}
+    \item[a)] ¿Es minimal el conjunto de dependencias funcionales? Si no es así, obtener el equivalente minimal.
+    \item[b)] Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{3FN}.
+    \item[c)] Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{FNBC}.
+    \item[d)] Si se han obtenido descomposiciones diferentes, explicar por qué.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{a) Cálculo del recubrimiento minimal \ensuremath{F_{\min}}.}
+$F$ \textbf{no es minimal} porque tiene partes derechas compuestas, un atributo extraño y una dependencia redundante:
+\begin{enumerate}
+    \item \textbf{Singletons en la parte derecha:}
+    \begin{itemize}
+        \item $\df{\attr{Parcela}}{\attr{Superficie}}$, $\df{\attr{Parcela}}{\attr{Tipo}}$, $\df{\attr{Parcela}}{\attr{Población}}$
+        \item $\df{\attr{Superficie}, \attr{Tipo}, \attr{Población}}{\attr{Impuesto}}$
+        \item $\df{\attr{Población}}{\attr{TasaRustica}}$, $\df{\attr{Población}}{\attr{TasaUrbana}}$
+        \item $\df{\attr{Parcela}, \attr{Población}}{\attr{Impuesto}}$
+    \end{itemize}
+    \item \textbf{Eliminación de atributos extraños en los determinantes:}
+    \begin{itemize}
+        \item En $\df{\attr{Superficie}, \attr{Tipo}, \attr{Población}}{\attr{Impuesto}}$: los cierres de cualquier pareja propia ($\{\attr{Superficie}, \attr{Tipo}\}$, $\{\attr{Superficie}, \attr{Población}\}$ y $\{\attr{Tipo}, \attr{Población}\}$) no contienen $\attr{Impuesto}$. Ningún atributo es extraño.
+        \item En $\df{\attr{Parcela}, \attr{Población}}{\attr{Impuesto}}$: calculamos $\cierre{\{\attr{Parcela}\}}$ = $\{\attr{Parcela}, \attr{Superficie}, \attr{Tipo}, \attr{Población}, \attr{TasaRustica}, \attr{TasaUrbana}, \attr{Impuesto}\}$. Como $\attr{Impuesto} \in \cierre{\{\attr{Parcela}\}}$, $\attr{Población}$ es extraño y la DF se reduce a $\df{\attr{Parcela}}{\attr{Impuesto}}$.
+    \end{itemize}
+    \item \textbf{Eliminación de dependencias redundantes:}
+    \begin{itemize}
+        \item Evaluamos $\df{\attr{Parcela}}{\attr{Impuesto}}$ eliminándola temporalmente del conjunto: con $\df{\attr{Parcela}}{\attr{Superficie}, \attr{Tipo}, \attr{Población}}$ y $\df{\attr{Superficie}, \attr{Tipo}, \attr{Población}}{\attr{Impuesto}}$, obtenemos $\attr{Impuesto} \in \cierre{\{\attr{Parcela}\}}$ por transitividad. Por tanto, $\df{\attr{Parcela}}{\attr{Impuesto}}$ (y originalmente $\df{\attr{Parcela}, \attr{Población}}{\attr{Impuesto}}$) es \textbf{redundante} y se suprime.
+        \item Ninguna de las 6 DFs singletons restantes es deducible sin sí misma.
+    \end{itemize}
+\end{enumerate}
+Agrupando por determinante, el recubrimiento minimal equivalente es:
+\[
+F_{\min} = \left\{
+\begin{array}{l}
+\df{\attr{Parcela}}{\attr{Población}, \attr{Superficie}, \attr{Tipo}}, \\
+\df{\attr{Población}}{\attr{TasaRustica}, \attr{TasaUrbana}}, \\
+\df{\attr{Población}, \attr{Superficie}, \attr{Tipo}}{\attr{Impuesto}}
+\end{array}
+\right\}
+\]
+
+\paragraph{Claves candidatas y forma normal inicial.}
+$\attr{Parcela}$ no aparece en ninguna parte derecha y su cierre es $\cierre{\{\attr{Parcela}\}} = R$. Por tanto, la única clave candidata es $\{\attr{Parcela}\}$.
+Al tener una clave simple, el esquema está automáticamente en \fn{2FN}, pero \textbf{no está en \fn{3FN}} (ni en \fn{FNBC}) debido a las dependencias transitivas $\df{\attr{Población}}{\attr{TasaRustica}, \attr{TasaUrbana}}$ y $\df{\attr{Población}, \attr{Superficie}, \attr{Tipo}}{\attr{Impuesto}}$.
+
+\paragraph{b) Normalización en \fn{3FN} (algoritmo de síntesis).}
+Agrupamos las DFs de $F_{\min}$ por su determinante (como $R_1$ ya contiene la clave candidata $\{\attr{Parcela}\}$, no hace falta añadir esquema adicional):
+\begin{itemize}
+    \item $\esqrel{R_1}{\pk{\attr{Parcela}}, \fk{\attr{Población}}, \fk{\attr{Superficie}}, \fk{\attr{Tipo}}}$
+    \item $\esqrel{R_2}{\pk{\attr{Población}}, \attr{TasaRustica}, \attr{TasaUrbana}}$
+    \item $\esqrel{R_3}{\pk{\fk{\attr{Población}}, \attr{Superficie}, \attr{Tipo}}, \attr{Impuesto}}$
+\end{itemize}
+\emph{Propiedades:} reunión sin pérdida y preservación total de dependencias (4/4 DFs originales preservadas).
+
+\paragraph{c) Normalización en \fn{FNBC}.}
+Aplicamos el algoritmo de descomposición binaria iterativa sobre \rel{PARCELA}:
+\begin{enumerate}
+    \item Violación $\df{\attr{Población}}{\attr{TasaRustica}, \attr{TasaUrbana}}$ ($\attr{Población}$ no es superclave): dividimos en $R_2(\pk{\attr{Población}}, \attr{TasaRustica}, \attr{TasaUrbana})$ y $R'(\attr{Parcela}, \attr{Superficie}, \attr{Tipo}, \attr{Población}, \attr{Impuesto})$.
+    \item En $R'$, la DF $\df{\attr{Población}, \attr{Superficie}, \attr{Tipo}}{\attr{Impuesto}}$ viola \fn{FNBC} porque $\{\attr{Población}, \attr{Superficie}, \attr{Tipo}\}$ no es superclave de $R'$ (no determina $\attr{Parcela}$): dividimos $R'$ en $R_3(\pk{\attr{Población}, \attr{Superficie}, \attr{Tipo}}, \attr{Impuesto})$ y $R_1(\pk{\attr{Parcela}}, \attr{Población}, \attr{Superficie}, \attr{Tipo})$.
+\end{enumerate}
+Todas las relaciones resultantes están en \fn{FNBC}, la descomposición es sin pérdida y preserva todas las dependencias.
+
+\paragraph{d) Comparación entre ambas descomposiciones.}
+Las descomposiciones obtenidas en \fn{3FN} y \fn{FNBC} \textbf{son idénticas} ($R_1, R_2, R_3$). Esto ocurre porque en cada una de las tres relaciones creadas por la síntesis \fn{3FN} únicamente rige la dependencia funcional cuyo determinante es la clave primaria única de esa relación; no existen otras dependencias con determinantes que no sean superclave ni atributos primos que permitan violar \fn{FNBC} sin violar \fn{3FN}.
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 9: EXAMEN (4 DFs)
+% ==============================================================================
+\subsection{Ejercicio 9: Esquema \rel{EXAMEN} (4 dependencias)}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 9]
+Sea el esquema de relación
+\[
+\esqrel{EXAMEN}{\attr{asignatura}, \attr{fecha}, \attr{aula}, \attr{convocatoria}, \attr{nro\_alumnos}, \attr{capacidad\_aula}}
+\]
+y el conjunto de dependencias funcionales:
+\[
+F = \left\{
+\begin{array}{l}
+\df{\attr{fecha}, \attr{aula}}{\attr{asignatura}}, \\
+\df{\attr{asignatura}, \attr{fecha}}{\attr{convocatoria}}, \\
+\df{\attr{asignatura}, \attr{convocatoria}}{\attr{nro\_alumnos}}, \\
+\df{\attr{aula}}{\attr{capacidad\_aula}}
+\end{array}
+\right\}
+\]
+Se pide:
+\begin{enumerate}
+    \item Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{3FN}.
+    \item Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{FNBC}.
+    \item Si se han obtenido descomposiciones diferentes, explicar por qué.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{Análisis previo: clave candidata, recubrimiento minimal y forma normal.}
+Ni $\attr{aula}$ ni $\attr{fecha}$ aparecen en la parte derecha de ninguna DF de $F$, por lo que $\{\attr{aula}, \attr{fecha}\}$ debe formar parte de toda clave candidata. Calculamos su cierre:
+\[
+\begin{aligned}
+\cierre{\{\attr{aula}, \attr{fecha}\}} &= \{\attr{aula}, \attr{fecha}\} \xrightarrow{\text{DF}_1,\text{DF}_4} \{\dots, \attr{asignatura}, \attr{capacidad\_aula}\} \\
+&\xrightarrow{\text{DF}_2} \{\dots, \attr{convocatoria}\} \xrightarrow{\text{DF}_3} R
+\end{aligned}
+\]
+Luego $K = \{\attr{aula}, \attr{fecha}\}$ es la única clave candidata (primos: $\{\attr{aula}, \attr{fecha}\}$; no primos: $\{\attr{asignatura}, \attr{capacidad\_aula}, \attr{convocatoria}, \attr{nro\_alumnos}\}$).
+
+El conjunto $F$ es minimal ($F_{\min} = F$): todas las partes derechas son singletons, ningún atributo izquierdo es extraño ($\cierre{\{\attr{fecha}\}}=\{\attr{fecha}\}$, $\cierre{\{\attr{aula}\}}=\{\attr{aula}, \attr{capacidad\_aula}\}$, $\cierre{\{\attr{asignatura}\}}=\{\attr{asignatura}\}$, $\cierre{\{\attr{convocatoria}\}}=\{\attr{convocatoria}\}$) y ninguna DF es redundante.
+
+El esquema está únicamente en \fn{1FN}: incumple \fn{2FN} por $\df{\attr{aula}}{\attr{capacidad\_aula}}$ (dependencia parcial de la clave $\{\attr{aula}, \attr{fecha}\}$), e incumple \fn{3FN} y \fn{FNBC} por $\df{\attr{aula}}{\attr{capacidad\_aula}}$, $\df{\attr{asignatura}, \attr{fecha}}{\attr{convocatoria}}$ y $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{nro\_alumnos}}$.
+
+\paragraph{1. Normalización en \fn{3FN} (síntesis).}
+Como $F_{\min}$ tiene 4 DFs con determinantes distintos y $R_1$ ya contiene la clave candidata $\{\attr{aula}, \attr{fecha}\}$:
+\begin{itemize}
+    \item $\esqrel{R_1}{\pk{\fk{\attr{aula}}, \attr{fecha}}, \attr{asignatura}}$
+    \item $\esqrel{R_2}{\pk{\attr{asignatura}, \attr{fecha}}, \attr{convocatoria}}$
+    \item $\esqrel{R_3}{\pk{\attr{asignatura}, \attr{convocatoria}}, \attr{nro\_alumnos}}$
+    \item $\esqrel{R_4}{\pk{\attr{aula}}, \attr{capacidad\_aula}}$
+\end{itemize}
+\emph{Propiedades:} reunión sin pérdida y preservación total de dependencias (4/4 DFs preservadas).
+
+\paragraph{2. Normalización en \fn{FNBC}.}
+Partiendo de \rel{EXAMEN}:
+\begin{enumerate}
+    \item Por $\df{\attr{aula}}{\attr{capacidad\_aula}}$ ($\attr{aula}$ no es superclave): separamos $R_4(\pk{\attr{aula}}, \attr{capacidad\_aula})$ y queda $R'(\attr{asignatura}, \attr{aula}, \attr{convocatoria}, \attr{fecha}, \attr{nro\_alumnos})$.
+    \item En $R'$, por $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{nro\_alumnos}}$ ($\{\attr{asignatura}, \attr{convocatoria}\}$ no es superclave de $R'$): separamos $R_3(\pk{\attr{asignatura}, \attr{convocatoria}}, \attr{nro\_alumnos})$ y queda $R''(\attr{asignatura}, \attr{aula}, \attr{convocatoria}, \attr{fecha})$.
+    \item En $R''$, por $\df{\attr{asignatura}, \attr{fecha}}{\attr{convocatoria}}$ ($\{\attr{asignatura}, \attr{fecha}\}$ no es superclave de $R''$): separamos $R_2(\pk{\attr{asignatura}, \attr{fecha}}, \attr{convocatoria})$ y queda $R_1(\pk{\attr{aula}, \attr{fecha}}, \attr{asignatura})$.
+\end{enumerate}
+En las cuatro relaciones resultantes ($R_1, R_2, R_3, R_4$) todo determinante es clave primaria. Por tanto, todas están en \fn{FNBC}, con \textbf{reunión sin pérdida} y \textbf{preservación total de las 4 dependencias}.
+
+\paragraph{3. Comparación entre \fn{3FN} y \fn{FNBC}.}
+Ambas descomposiciones \textbf{son idénticas}. El motivo es que en ninguno de los cuatro subesquemas generados por síntesis \fn{3FN} coexisten dependencias funcionales adicionales con determinantes no superclaves: cada relación encapsula exactamente una única DF de $F_{\min}$ cuyo determinante es la clave única de dicha relación.
+\end{solucion}
+
+% ==============================================================================
+% EJERCICIO 10: FACTORIA
+% ==============================================================================
+\subsection{Ejercicio 10: Esquema \rel{FACTORIA}}
+
+\begin{enunciado}[ejNormalizacion1415.pdf --- Ejercicio 10]
+Sea la relación
+\[
+\begin{aligned}
+\rel{FACTORIA}\bigl(&\attr{empresa\_propietaria}, \attr{dir\_sede\_empresa}, \attr{NIF\_empresa}, \attr{código\_factoría}, \\
+&\attr{dir\_factoría}, \attr{año\_puesta\_en\_marcha}, \attr{actividad\_factoría}, \attr{nro\_trabajadores}, \attr{año}\bigr)
+\end{aligned}
+\]
+\begin{enumerate}
+    \item[a)] Indicar qué expresan las dependencias funcionales que se muestran:
+    \begin{itemize}
+        \item[\textbf{a.1)}] $\df{\attr{NIF\_empresa}}{\attr{dir\_factoría}}$:
+        \begin{enumerate}
+            \item[1.a)] Cada empresa tiene una única factoría.
+            \item[1.b)] Cada factoría es de una única empresa.
+            \item[1.c)] Una empresa puede tener varias factorías, y una factoría puede ser de varias empresas.
+        \end{enumerate}
+        \item[\textbf{a.2)}] $\df{\attr{NIF\_empresa}, \attr{dir\_factoría}}{\attr{año\_puesta\_en\_marcha}}$:
+        \begin{enumerate}
+            \item[2.a)] El año de puesta en marcha es el de la empresa (es el mismo para todas las factorías de una empresa).
+            \item[2.b)] El año de puesta en marcha es el de la factoría (es distinto para cada factoría), pero puede haber factorías de empresas diferentes que tengan la misma dirección.
+            \item[2.c)] El año de puesta en marcha es el de la factoría, pero no puede haber factorías que tengan la misma dirección, aunque sean de distintas empresas.
+        \end{enumerate}
+    \end{itemize}
+    \item[b)] Sea el conjunto de dependencias funcionales:
+    \[
+    F = \left\{
+    \begin{array}{l}
+    \df{\attr{NIF\_empresa}}{\attr{empresa\_propietaria}, \attr{dir\_sede\_empresa}}, \\
+    \df{\attr{dir\_factoría}}{\attr{año\_puesta\_en\_marcha}, \attr{actividad\_factoría}, \attr{NIF\_empresa}}, \\
+    \df{\attr{dir\_factoría}, \attr{año}}{\attr{nro\_trabajadores}}, \\
+    \df{\attr{dir\_factoría}}{\attr{código\_factoría}}, \qquad
+    \df{\attr{código\_factoría}}{\attr{dir\_factoría}}
+    \end{array}
+    \right\}
+    \]
+    Teniendo en cuenta $F$, indicar si las siguientes afirmaciones son CIERTAS o FALSAS:
+    \begin{itemize}
+        \item[\textbf{b.1)}] Una empresa asigna un código único a cada factoría.
+        \item[\textbf{b.2)}] Cada factoría de una empresa tiene una dirección distinta (no hay dos factorías en la empresa que compartan la dirección).
+        \item[\textbf{b.3)}] No hay dos factorías con la misma dirección, incluso aunque sean de distintas empresas.
+        \item[\textbf{b.4)}] Una factoría puede dedicarse a varias actividades.
+        \item[\textbf{b.5)--b.8)}] (Repetición literal de b.1--b.4 en el boletín original).
+    \end{itemize}
+    \item[c)] Calcular las claves candidatas.
+\end{enumerate}
+\end{enunciado}
+
+\begin{nota}[Errata editorial en el apartado b) del boletín original]
+En el PDF original de \texttt{ejNormalizacion1415.pdf}, los ítems \textbf{b.5}, \textbf{b.6}, \textbf{b.7} y \textbf{b.8} son una duplicación tipográfica textual e idéntica de \textbf{b.1}, \textbf{b.2}, \textbf{b.3} y \textbf{b.4}. Se responden los ocho ítems dejando constancia de la repetición.
+\end{nota}
+
+\begin{solucion}
+\paragraph{a) Interpretación de dependencias funcionales.}
+\begin{itemize}
+    \item \textbf{a.1) Respuesta correcta: 1.a).} Que $\attr{NIF\_empresa}$ determine $\attr{dir\_factoría}$ significa que a cada empresa le corresponde una única dirección de factoría (suponiendo que la dirección identifique la factoría), es decir, cada empresa tiene una única factoría. (La opción 1.b correspondería a la inversa $\df{\attr{dir\_factoría}}{\attr{NIF\_empresa}}$).
+    \item \textbf{a.2) Respuesta correcta: 2.b).} Que el determinante mínimo necesite tanto $\attr{NIF\_empresa}$ como $\attr{dir\_factoría}$ indica que el año de puesta en marcha pertenece a cada factoría (si fuera de la empresa bastaría $\df{\attr{NIF\_empresa}}{\attr{año\_puesta\_en\_marcha}}$), pero $\attr{dir\_factoría}$ por sí sola no basta porque dos empresas distintas pueden compartir dirección física.
+\end{itemize}
+
+\paragraph{b) Evaluación de afirmaciones respecto a \ensuremath{F}.}
+\begin{itemize}
+    \item \textbf{b.1) CIERTA.} Al cumplirse $\df{\attr{dir\_factoría}}{\attr{código\_factoría}}$ y $\df{\attr{código\_factoría}}{\attr{dir\_factoría}}$, existe correspondencia biyectiva entre código y dirección de factoría; además $\df{\attr{dir\_factoría}}{\attr{NIF\_empresa}}$, luego $\df{\attr{código\_factoría}}{\attr{NIF\_empresa}}$. Cada factoría posee un código único (incluso globalmente, y en particular dentro de su empresa).
+    \item \textbf{b.2) CIERTA.} Por la biyección $\attr{dir\_factoría} \leftrightarrow \attr{código\_factoría}$, dos factorías distintas (con distinto código) no pueden compartir la misma dirección, ni dentro de la misma empresa ni entre empresas distintas.
+    \item \textbf{b.3) CIERTA.} De $\df{\attr{dir\_factoría}}{\attr{NIF\_empresa}}$ y $\df{\attr{dir\_factoría}}{\attr{código\_factoría}}$ se sigue que una misma dirección determina una única empresa propietaria y un único código de factoría; no puede haber dos factorías distintas en la misma dirección aunque sean de empresas diferentes.
+    \item \textbf{b.4) FALSA.} La DF $\df{\attr{dir\_factoría}}{\attr{actividad\_factoría}}$ exige que a cada factoría le corresponda una única actividad (en caso contrario no se cumpliría la dependencia funcional).
+    \item \textbf{b.5)--b.8)} Por ser repetición exacta de b.1--b.4 en el boletín original: \textbf{b.5) CIERTA}, \textbf{b.6) CIERTA}, \textbf{b.7) CIERTA}, \textbf{b.8) FALSA}.
+\end{itemize}
+
+\paragraph{c) Cálculo de las claves candidatas (y análisis adicional de normalización).}
+El atributo $\attr{año}$ no aparece en la parte derecha de ninguna DF de $F$, por lo que pertenece a toda clave candidata. Además, $\attr{dir\_factoría} \leftrightarrow \attr{código\_factoría}$ determina todos los atributos fijos de la factoría y de su empresa ($\attr{NIF\_empresa}$, $\attr{empresa\_propietaria}$, $\attr{dir\_sede\_empresa}$, $\attr{año\_puesta\_en\_marcha}$, $\attr{actividad\_factoría}$), y junto con $\attr{año}$ determina $\attr{nro\_trabajadores}$:
+\begin{itemize}
+    \item $\cierre{\{\attr{año}, \attr{dir\_factoría}\}} = R$. Ningún subconjunto propio alcanza $R$ ($\cierre{\{\attr{año}\}}=\{\attr{año}\}$ y $\cierre{\{\attr{dir\_factoría}\}} = R \setminus \{\attr{año}, \attr{nro\_trabajadores}\}$).
+    \item $\cierre{\{\attr{año}, \attr{código\_factoría}\}} = R$ (pues $\df{\attr{código\_factoría}}{\attr{dir\_factoría}}$), igualmente minimal.
+\end{itemize}
+Luego las \textbf{claves candidatas} son:
+\[
+K_1 = \{\attr{año}, \attr{dir\_factoría}\}, \qquad K_2 = \{\attr{año}, \attr{código\_factoría}\}
+\]
+\emph{Verificación de normalización:} Los atributos primos son $\{\attr{año}, \attr{código\_factoría}, \attr{dir\_factoría}\}$. La relación está únicamente en \fn{1FN} (dependencias parciales respecto a ambos subconjuntos propios $\attr{dir\_factoría}$ y $\attr{código\_factoría}$). Su recubrimiento minimal es:
+\[
+F_{\min} = \left\{
+\begin{aligned}
+&\df{\attr{NIF\_empresa}}{\attr{dir\_sede\_empresa}, \attr{empresa\_propietaria}}, \\
+&\df{\attr{año}, \attr{dir\_factoría}}{\attr{nro\_trabajadores}}, \\
+&\df{\attr{código\_factoría}}{\attr{dir\_factoría}}, \\
+&\df{\attr{dir\_factoría}}{\attr{NIF\_empresa}, \attr{actividad\_factoría},} \\
+&\qquad \attr{año\_puesta\_en\_marcha}, \attr{código\_factoría}
+\end{aligned}
+\right\}
+\]
+La descomposición óptima (que coincide en \fn{3FN} y \fn{FNBC}, tiene reunión sin pérdida y preserva las 5 dependencias) es:
+\begin{itemize}
+    \item $\esqrel{R_1}\bigl(\pk{\attr{dir\_factoría}}, \attr{código\_factoría},$ \\
+          $\qquad\quad\attr{año\_puesta\_en\_marcha}, \attr{actividad\_factoría}, \fk{\attr{NIF\_empresa}}\bigr)$
+    \item $\esqrel{R_2}{\pk{\attr{NIF\_empresa}}, \attr{empresa\_propietaria}, \attr{dir\_sede\_empresa}}$
+    \item $\esqrel{R_3}{\pk{\attr{año}, \fk{\attr{dir\_factoría}}}, \attr{nro\_trabajadores}}$
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% BOLETÍN 2: EJERCICIO EVALUABLE 14/15
+% ==============================================================================
+\section[Ejercicio evaluable 14/15 (\texttt{ej-evaluable-normalizacion-1415.pdf})]{Ejercicio evaluable 14/15\\{\normalsize(\texttt{ej-evaluable-normalizacion-1415.pdf})}}
+
+\subsection{Parte A: Esquema \rel{EXAMEN} (5 dependencias)}
+
+\begin{enunciado}[ej-evaluable-normalizacion-1415.pdf --- Parte A]
+Sea el esquema de relación
+\[
+\esqrel{EXAMEN}{\attr{asignatura}, \attr{fecha}, \attr{aula}, \attr{convocatoria}, \attr{nro\_alumnos}, \attr{capacidad\_aula}}
+\]
+y el conjunto de dependencias funcionales:
+\[
+F = \left\{
+\begin{array}{l}
+\df{\attr{fecha}, \attr{aula}}{\attr{asignatura}}, \\
+\df{\attr{asignatura}, \attr{fecha}}{\attr{convocatoria}}, \\
+\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}}, \\
+\df{\attr{asignatura}, \attr{convocatoria}}{\attr{nro\_alumnos}}, \\
+\df{\attr{aula}}{\attr{capacidad\_aula}}
+\end{array}
+\right\}
+\]
+Marcar la opción correcta en cada caso:
+\begin{enumerate}
+    \item \begin{enumerate}
+        \item[a.] Es posible que dos asignaturas diferentes compartan aula durante exámenes que tienen lugar en la misma fecha.
+        \item[b.] No es posible que dos asignaturas diferentes compartan aula durante exámenes que tienen lugar en la misma fecha.
+        \item[c.] Una asignatura puede ocupar únicamente un aula durante cada examen.
+    \end{enumerate}
+    \item La relación está en:
+    \begin{enumerate}
+        \item[a.] Tercera Forma Normal.
+        \item[b.] Forma Normal de Boyce-Codd.
+        \item[c.] No está en ninguna de las dos.
+    \end{enumerate}
+    \item El conjunto de dependencias $F$:
+    \begin{enumerate}
+        \item[a.] Es minimal.
+        \item[b.] No es minimal (sin $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}}$).
+        \item[c.] No es minimal (sin $\df{\attr{fecha}, \attr{aula}}{\attr{asignatura}}$ ni $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}}$).
+    \end{enumerate}
+    \item Las claves candidatas son:
+    \begin{enumerate}
+        \item[a.] $\{\attr{asignatura}, \attr{convocatoria}\}$ y $\{\attr{asignatura}, \attr{fecha}\}$
+        \item[b.] $\{\attr{asignatura}, \attr{convocatoria}, \attr{aula}\}$ y $\{\attr{fecha}, \attr{aula}\}$
+        \item[c.] $\{\attr{fecha}, \attr{aula}\}$
+    \end{enumerate}
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+A diferencia del Ejercicio 9 de \texttt{ejNormalizacion1415.pdf}, aquí se añade la dependencia $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}}$.
+
+\paragraph{1. Claves candidatas y cierres.}
+El atributo $\attr{aula}$ no aparece en el lado derecho de ninguna DF, por lo que pertenece a toda clave candidata.
+\begin{itemize}
+    \item $\cierre{\{\attr{aula}, \attr{fecha}\}} = \{\attr{aula}, \attr{fecha}, \attr{asignatura}, \attr{capacidad\_aula}, \attr{convocatoria}, \attr{nro\_alumnos}\} = R$. Es minimal ($\cierre{\{\attr{aula}\}} = \{\attr{aula}, \attr{capacidad\_aula}\}$ y $\cierre{\{\attr{fecha}\}} = \{\attr{fecha}\}$).
+    \item $\cierre{\{\attr{asignatura}, \attr{aula}, \attr{convocatoria}\}}$: aplicando $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}, \attr{nro\_alumnos}}$ y $\df{\attr{aula}}{\attr{capacidad\_aula}}$, alcanzamos todo $R$. Ningún subconjunto propio alcanza $R$: $\cierre{\{\attr{asignatura}, \attr{aula}\}} = \{\attr{asignatura}, \attr{aula}, \attr{capacidad\_aula}\}$, $\cierre{\{\attr{aula}, \attr{convocatoria}\}} = \{\attr{aula}, \attr{capacidad\_aula}, \attr{convocatoria}\}$, $\cierre{\{\attr{asignatura}, \attr{convocatoria}\}} = \{\attr{asignatura}, \attr{convocatoria}, \attr{fecha}, \attr{nro\_alumnos}\}$.
+\end{itemize}
+Luego las claves candidatas son $K_1 = \{\attr{aula}, \attr{fecha}\}$ y $K_2 = \{\attr{asignatura}, \attr{aula}, \attr{convocatoria}\}$.
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\attr{asignatura}, \attr{aula}, \attr{convocatoria}, \attr{fecha}$.
+    \item \textbf{Atributos no primos:} $\attr{capacidad\_aula}, \attr{nro\_alumnos}$.
+\end{itemize}
+
+\paragraph{2. Minimalidad de $F$ y forma normal.}
+\begin{itemize}
+    \item \textbf{Minimalidad:} Todas las DFs tienen parte derecha singleton. Ningún determinante tiene atributos extraños (los cierres de sus subconjuntos propios no contienen el atributo derecho) y ninguna DF es redundante: en particular, sin $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{fecha}}$ se tiene $\cierre{\{\attr{asignatura}, \attr{convocatoria}\}} = \{\attr{asignatura}, \attr{convocatoria}, \attr{nro\_alumnos}\}$, que ya no contiene $\attr{fecha}$. Por tanto, $F = F_{\min}$ es minimal.
+    \item \textbf{Forma normal:} Está únicamente en \fn{1FN}. Incumple \fn{2FN} porque $\attr{capacidad\_aula}$ depende parcialmente de $\{\attr{aula}\} \subsetneq K_1$ (y de $\{\attr{aula}\} \subsetneq K_2$), y $\attr{nro\_alumnos}$ depende parcialmente de $\{\attr{asignatura}, \attr{convocatoria}\} \subsetneq K_2$. Por ello incumple también \fn{3FN} y \fn{FNBC}.
+\end{itemize}
+
+\paragraph{3. Respuestas a las preguntas tipo test.}
+\begin{enumerate}
+    \item \textbf{Opción b.} La DF $\df{\attr{fecha}, \attr{aula}}{\attr{asignatura}}$ garantiza que dada una fecha y un aula sólo puede haber una única asignatura examinándose en ella. (La opción c exigiría $\df{\attr{asignatura}, \attr{convocatoria}}{\attr{aula}}$ o $\df{\attr{asignatura}, \attr{fecha}}{\attr{aula}}$, que no se deducen de $F$).
+    \item \textbf{Opción c.} No está ni en \fn{3FN} ni en \fn{FNBC} (sólo en \fn{1FN}).
+    \item \textbf{Opción a.} $F$ es minimal.
+    \item \textbf{Opción b.} Las claves candidatas son $\{\attr{asignatura}, \attr{convocatoria}, \attr{aula}\}$ y $\{\attr{fecha}, \attr{aula}\}$.
+\end{enumerate}
+
+\paragraph{4. Normalización en \fn{3FN} y \fn{FNBC} (verificación).}
+Al sintetizar en \fn{3FN} (y descomponer en \fn{FNBC}), observando que $\{\attr{asignatura}, \attr{fecha}\} \leftrightarrow \{\attr{asignatura}, \attr{convocatoria}\}$ permite agruparlos en una misma relación junto con $\attr{nro\_alumnos}$:
+\[
+\begin{aligned}
+&\esqrel{R_1}{\pk{\fk{\attr{aula}}, \attr{fecha}}, \attr{asignatura}}, \\
+&\esqrel{R_2}{\pk{\attr{asignatura}, \attr{convocatoria}}, \attr{fecha}, \attr{nro\_alumnos}}, \qquad
+\esqrel{R_3}{\pk{\attr{aula}}, \attr{capacidad\_aula}}
+\end{aligned}
+\]
+En $R_2$, $\{\attr{asignatura}, \attr{fecha}\}$ es clave alternativa; las tres relaciones están en \fn{FNBC}, garantizan reunión sin pérdida y preservan las 5 DFs originales.
+\end{solucion}
+
+% ==============================================================================
+% PARTE B: REVISION
+% ==============================================================================
+\subsection{Parte B: Esquema \rel{REVISION}}
+
+\begin{enunciado}[ej-evaluable-normalizacion-1415.pdf --- Parte B]
+Sea el esquema de relación $\rel{REVISION}$ donde se almacenan datos sobre las revisiones hechas en los edificios a lo largo del último año, indicando el número de visita que corresponde, el operador que la realiza, y los resultados de esas revisiones:
+\[
+\esqrel{REVISION}{\attr{fecha}, \attr{operador}, \attr{direccion}, \attr{resultado}, \attr{nro\_visita}}
+\]
+\[
+F = \{ \df{\attr{fecha}, \attr{direccion}}{\attr{operador}, \attr{resultado}}, \quad \df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}, \attr{operador}} \}
+\]
+Se pide:
+\begin{enumerate}
+    \item[B.1)] Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{3FN}.
+    \item[B.2)] Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{FNBC}.
+    \item[B.3)] ¿Qué propiedades tiene cada una de las descomposiciones obtenidas?
+\end{enumerate}
+\end{enunciado}
+
+\begin{nota}[Aclaración sobre las claves candidatas de \rel{REVISION}]
+El par $\{\attr{direccion}, \attr{fecha}\}$ \textbf{no} es clave candidata porque $\cierre{\{\attr{direccion}, \attr{fecha}\}} = \{\attr{direccion}, \attr{fecha}, \attr{operador}, \attr{resultado}\}$, que no incluye $\attr{nro\_visita}$ (de hecho, $\attr{nro\_visita}$ no aparece en ninguna parte derecha de $F$, luego es obligatorio en toda clave). La única clave candidata es $\{\attr{direccion}, \attr{nro\_visita}\}$.
+\end{nota}
+
+\begin{solucion}
+\paragraph{Análisis previo: clave candidata, recubrimiento minimal y forma normal.}
+\begin{enumerate}
+    \item \textbf{Clave candidata:} $\attr{direccion}$ y $\attr{nro\_visita}$ no aparecen en ningún lado derecho de $F$. Calculamos:
+    \[
+    \cierre{\{\attr{direccion}, \attr{nro\_visita}\}} = \{\attr{direccion}, \attr{nro\_visita}, \attr{fecha}, \attr{operador}, \attr{resultado}\} = R
+    \]
+    Como ningún subconjunto propio alcanza $R$, la única clave candidata es $K = \{\attr{direccion}, \attr{nro\_visita}\}$ (atributos primos: $\{\attr{direccion}, \attr{nro\_visita}\}$; no primos: $\{\attr{fecha}, \attr{operador}, \attr{resultado}\}$).
+    \item \textbf{Cálculo de $F_{\min}$:}
+    \begin{itemize}
+        \item Descomposición en singletons: $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}}$, $\df{\attr{direccion}, \attr{fecha}}{\attr{resultado}}$, $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}}$, $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{operador}}$.
+        \item Sin atributos extraños en los determinantes.
+        \item \textbf{Redundancia:} $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{operador}}$ se deduce por pseudotransitividad de $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}}$ y $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}}$. Se elimina, obteniendo:
+        \[
+        F_{\min} = \{ \df{\attr{direccion}, \attr{fecha}}{\attr{operador}, \attr{resultado}}, \quad \df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}} \}
+        \]
+    \end{itemize}
+    \item \textbf{Forma normal inicial:} Está en \fn{2FN} (ningún atributo no primo depende de un subconjunto propio de $\{\attr{direccion}, \attr{nro\_visita}\}$), pero \textbf{incumple \fn{3FN} y \fn{FNBC}} por $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}, \attr{resultado}}$, cuyo determinante no es superclave y cuyos atributos derechos son no primos.
+\end{enumerate}
+
+\paragraph{B.1) Normalización en \fn{3FN} (algoritmo de síntesis).}
+Generamos un esquema por cada determinante de $F_{\min}$ (y $R_1$ ya contiene la clave candidata $\{\attr{direccion}, \attr{nro\_visita}\}$):
+\[
+\esqrel{R_1}{\pk{\attr{direccion}, \attr{nro\_visita}}, \fk{\attr{fecha}}}, \qquad
+\esqrel{R_2}{\pk{\attr{direccion}, \attr{fecha}}, \attr{operador}, \attr{resultado}}
+\]
+
+\paragraph{B.2) Normalización en \fn{FNBC}.}
+Partiendo de \rel{REVISION}, la única DF que viola \fn{FNBC} es $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}, \attr{resultado}}$. Descomponemos $R$ mediante dicha DF en:
+\[
+\begin{aligned}
+R_2 &= \cierre{\{\attr{direccion}, \attr{fecha}\}} = (\pk{\attr{direccion}, \attr{fecha}}, \attr{operador}, \attr{resultado}), \\
+R_1 &= (\pk{\attr{direccion}, \attr{nro\_visita}}, \fk{\attr{fecha}})
+\end{aligned}
+\]
+Ambos esquemas están en \fn{FNBC} (en $R_1$ sólo rige $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}}$ y en $R_2$ sólo rige $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}, \attr{resultado}}$). La descomposición \fn{FNBC} coincide exactamente con la síntesis \fn{3FN}.
+
+\paragraph{B.3) Propiedades de las descomposiciones obtenidas.}
+Ambas descomposiciones (idénticas) cumplen simultáneamente las tres propiedades deseables:
+\begin{itemize}
+    \item \textbf{Reunión sin pérdida:} $R_1 \cap R_2 = \{\attr{direccion}, \attr{fecha}\}$, cuyo cierre es $\cierre{\{\attr{direccion}, \attr{fecha}\}} = \{\attr{direccion}, \attr{fecha}, \attr{operador}, \attr{resultado}\} = R_2$.
+    \item \textbf{Preservación de dependencias:} Se conservan las 2 dependencias compuestas de $F$ ($\df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}, \attr{operador}}$ se reconstruye mediante $\df{\attr{direccion}, \attr{nro\_visita}}{\attr{fecha}}$ en $R_1$ y $\df{\attr{direccion}, \attr{fecha}}{\attr{operador}}$ en $R_2$).
+    \item \textbf{Forma normal:} Ambos esquemas resultantes alcanzan la \fn{FNBC} (y, en particular, \fn{3FN}).
+\end{itemize}
+\end{solucion}
+
+% ==============================================================================
+% BOLETÍN 3: EJERCICIO EVALUABLE 15/16
+% ==============================================================================
+\section[Ejercicio evaluable 15/16 (\texttt{ej-evaluable-normalizacion-1516.pdf})]{Ejercicio evaluable 15/16\\{\normalsize(\texttt{ej-evaluable-normalizacion-1516.pdf})}}
+
+\subsection{Esquema \rel{SEGURO}}
+
+\begin{enunciado}[ej-evaluable-normalizacion-1516.pdf --- Ejercicio Evaluable 2]
+Sea el esquema de relación
+\begin{align*}
+\rel{SEGURO}(&\attr{Número}, \attr{CompañíaSeguros}, \attr{Tipo}, \attr{Franquicia}, \attr{DNITomador}, \attr{Fecha}, \attr{Cuota}, \\
+&\attr{Matrícula}, \attr{Modelo}, \attr{FechaVehículo}, \attr{DNI1}, \attr{Nombre1}, \attr{DNI2}, \attr{Nombre2}, \attr{DNI3}, \attr{Nombre3})
+\end{align*}
+Donde se almacenan datos de seguros de coche (póliza, compañía, tipo, franquicia, DNI del tomador, fecha de contratación, cuota anual, matrícula, modelo y año del vehículo, y hasta tres conductores adicionales con DNI y nombre).
+
+\textbf{Parte 1.} Indicar qué representan las dependencias funcionales siguientes:
+\begin{enumerate}
+    \item $\df{\attr{Modelo}, \attr{FechaVehículo}, \attr{CompañíaSeguros}, \attr{Tipo}}{\attr{Cuota}}$:
+    \begin{enumerate}
+        \item[a.] La cuota es la misma para todos los vehículos del mismo modelo y tipo, independientemente de compañía y antigüedad.
+        \item[b.] Para cada compañía y tipo, la cuota es la misma para todos los vehículos del mismo modelo, sea cual sea su antigüedad.
+        \item[c.] Para cada compañía y tipo de seguro, la cuota es la misma para todos los vehículos del mismo modelo cuya antigüedad coincide.
+    \end{enumerate}
+    \item $\df{\attr{DNItomador}}{\attr{DNI1}, \attr{Nombre1}, \attr{DNI2}, \attr{Nombre2}, \attr{DNI3}, \attr{Nombre3}}$:
+    \begin{enumerate}
+        \item[a.] Cuando una persona contrata un seguro siempre incluye tres personas adicionales, aunque sean distintas en cada seguro.
+        \item[b.] Cuando una persona contrata un seguro siempre incluye a las mismas tres personas adicionales.
+        \item[c.] Para contratar un seguro es imprescindible proporcionar tres personas adicionales que cubrirá el seguro.
+    \end{enumerate}
+    \item $\df{\attr{DNItomador}, \attr{CompañíaSeguros}}{\attr{Matrícula}}$:
+    \begin{enumerate}
+        \item[a.] No hay ninguna persona que haya contratado más de un seguro con la misma compañía, aunque puede haber contratado seguros en más de una compañía.
+        \item[b.] No hay ninguna persona que haya contratado más de un seguro.
+        \item[c.] Para cada vehículo existe un solo seguro, contratado por una persona en una determinada compañía.
+    \end{enumerate}
+    \item $\df{\attr{CompañíaSeguros}, \attr{Tipo}, \attr{Fecha}, \attr{Modelo}}{\attr{Franquicia}}$:
+    \begin{enumerate}
+        \item[a.] En cada compañía se calcula la franquicia en función del tipo y el modelo.
+        \item[b.] Conocido el valor de la franquicia es posible saber tipo, compañía, modelo y fecha.
+        \item[c.] En cada compañía de seguros se calcula el valor de la franquicia en función del tipo de seguro, el modelo del vehículo y la fecha en que se hizo el seguro, de modo que todos los seguros del mismo tipo, hechos para vehículos del mismo modelo en la misma fecha y compañía, pagan la misma franquicia.
+    \end{enumerate}
+    \item $\df{\attr{Número}}{\attr{Matrícula}, \attr{CompañíaSeguros}}$:
+    \begin{enumerate}
+        \item[a.] Cada póliza de seguros se hace para un solo vehículo y con una compañía de seguros.
+        \item[b.] Una póliza puede cubrir varios vehículos, aunque todos en la misma compañía.
+        \item[c.] Una póliza puede cubrir varios vehículos, y estar asociada a compañías diferentes.
+    \end{enumerate}
+\end{enumerate}
+
+\textbf{Parte 2.} Sea el conjunto de dependencias funcionales:
+\[
+F = \left\{
+\begin{array}{l}
+\df{\attr{Número}}{\attr{Matrícula}, \attr{DNITomador}, \attr{CompañíaSeguros}, \attr{Fecha}, \attr{Tipo}, \attr{Franquicia}}, \\
+\df{\attr{Número}}{\attr{DNI1}, \attr{DNI2}, \attr{DNI3}}, \\
+\df{\attr{DNI1}}{\attr{Nombre1}}, \quad \df{\attr{DNI2}}{\attr{Nombre2}}, \quad \df{\attr{DNI3}}{\attr{Nombre3}}, \\
+\df{\attr{Matrícula}}{\attr{Modelo}, \attr{FechaVehículo}}, \\
+\df{\attr{Tipo}, \attr{Modelo}, \attr{Franquicia}}{\attr{Cuota}}, \\
+\df{\attr{Matrícula}}{\attr{Número}}
+\end{array}
+\right\}
+\]
+Se pide:
+\begin{enumerate}
+    \item[A)] Encontrar las claves candidatas.
+    \item[B)] Normalizar, aplicando el algoritmo adecuado, para obtener esquemas en \fn{FNBC}. Indicar qué propiedades se cumplen en la descomposición resultante.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\paragraph{Parte 1: Interpretación de dependencias funcionales (preguntas 1 a 5).}
+\begin{enumerate}
+    \item \textbf{Opción c.} Están involucrados en el determinante exactamente los cuatro atributos $\attr{Modelo}$, $\attr{FechaVehículo}$ (antigüedad), $\attr{CompañíaSeguros}$ y $\attr{Tipo}$; todos ellos en conjunto fijan un único valor de $\attr{Cuota}$.
+    \item \textbf{Opción b.} Que $\attr{DNItomador}$ determine funcionalmente a $(\attr{DNI1}, \attr{Nombre1}, \attr{DNI2}, \attr{Nombre2}, \attr{DNI3}, \attr{Nombre3})$ significa que en cualquier tupla donde aparezca el mismo tomador, la terna de conductores adicionales debe ser exactamente la misma. (La presencia o no de nulos en \sql{DNI1..3} no equivale a ``siempre distintas'' ni prohíbe menos de tres si se permite \sql{NULL}).
+    \item \textbf{Opción a.} Dado un tomador y una compañía, sólo existe una matrícula asociada (es decir, a lo sumo un vehículo/póliza por tomador y compañía), pero el mismo tomador puede tener pólizas en compañías distintas (como sugiere que $\attr{CompañíaSeguros}$ forme parte del determinante).
+    \item \textbf{Opción c.} La franquicia queda unívocamente determinada por la combinación $(\attr{CompañíaSeguros}, \attr{Tipo}, \attr{Fecha}, \attr{Modelo})$. La opción a omite $\attr{Fecha}$ y la b invierte el sentido de la dependencia funcional.
+    \item \textbf{Opción a.} Cada número de póliza $\attr{Número}$ determina una única $\attr{Matrícula}$ y una única $\attr{CompañíaSeguros}$.
+\end{enumerate}
+
+\paragraph{Parte 2.A) Claves candidatas.}
+Observamos que en $F$ existe equivalencia mutua $\attr{Número} \leftrightarrow \attr{Matrícula}$ (por $\df{\attr{Número}}{\attr{Matrícula}}$ y $\df{\attr{Matrícula}}{\attr{Número}}$):
+\begin{itemize}
+    \item $\cierre{\{\attr{Número}\}}$:
+    \begin{enumerate}
+        \item Obtenemos $\{\attr{Número}, \attr{Matrícula}, \attr{DNITomador}, \attr{CompañíaSeguros},$ $\attr{Fecha}, \attr{Tipo}, \attr{Franquicia},$ $\attr{DNI1}, \attr{DNI2}, \attr{DNI3}\}$.
+        \item Con $\attr{DNI1}, \attr{DNI2}, \attr{DNI3}$ obtenemos $\attr{Nombre1}, \attr{Nombre2}, \attr{Nombre3}$.
+        \item Con $\attr{Matrícula}$ obtenemos $\attr{Modelo}, \attr{FechaVehículo}$.
+        \item Con $\attr{Tipo}, \attr{Modelo}, \attr{Franquicia}$ obtenemos $\attr{Cuota}$.
+    \end{enumerate}
+    Así, $\cierre{\{\attr{Número}\}} = R$. Al ser un único atributo, es clave candidata.
+    \item $\cierre{\{\attr{Matrícula}\}}$: mediante $\df{\attr{Matrícula}}{\attr{Número}}$, alcanza inmediatamente $\cierre{\{\attr{Número}\}} = R$. También es clave candidata.
+\end{itemize}
+Ningún otro atributo o conjunto sin $\attr{Número}$ ni $\attr{Matrícula}$ puede alcanzar ni $\attr{Número}$ ni $\attr{Matrícula}$ (ninguna otra DF los tiene en su parte derecha).
+Por tanto, las \textbf{claves candidatas} son:
+\[
+K_1 = \{\attr{Número}\}, \qquad K_2 = \{\attr{Matrícula}\}
+\]
+\begin{itemize}
+    \item \textbf{Atributos primos:} $\{\attr{Matrícula}, \attr{Número}\}$.
+    \item \textbf{Atributos no primos:} los 14 atributos restantes.
+    \item \textbf{Forma normal inicial:} Al ser simples todas las claves candidatas, \rel{SEGURO} está en \fn{2FN}, pero \textbf{incumple \fn{3FN} y \fn{FNBC}} debido a las 4 dependencias transitivas:
+    $\df{\attr{DNI1}}{\attr{Nombre1}}$, $\df{\attr{DNI2}}{\attr{Nombre2}}$, $\df{\attr{DNI3}}{\attr{Nombre3}}$ y $\df{\attr{Franquicia}, \attr{Modelo}, \attr{Tipo}}{\attr{Cuota}}$.
+\end{itemize}
+
+\paragraph{Parte 2.B) Descomposición en \fn{FNBC} y propiedades.}
+Aplicamos el algoritmo de descomposición en \fn{FNBC} eliminando iterativamente las dependencias cuyos determinantes no son superclaves de la relación que las contiene:
+\begin{enumerate}
+    \item Violación $\df{\attr{DNI1}}{\attr{Nombre1}}$: extraemos $R_3(\pk{\attr{DNI1}}, \attr{Nombre1})$.
+    \item Violación $\df{\attr{DNI2}}{\attr{Nombre2}}$: extraemos $R_4(\pk{\attr{DNI2}}, \attr{Nombre2})$.
+    \item Violación $\df{\attr{DNI3}}{\attr{Nombre3}}$: extraemos $R_5(\pk{\attr{DNI3}}, \attr{Nombre3})$.
+    \item Violación $\df{\attr{Franquicia}, \attr{Modelo}, \attr{Tipo}}{\attr{Cuota}}$: extraemos $R_2(\pk{\attr{Franquicia}, \attr{Modelo}, \attr{Tipo}}, \attr{Cuota})$.
+    \item En los 12 atributos restantes:
+    \[
+    \begin{aligned}
+    \esqrel{R_1}\bigl(&\pk{\attr{Número}}, \attr{Matrícula}, \attr{CompañíaSeguros}, \attr{DNITomador}, \attr{Fecha}, \fk{\attr{Tipo}}, \\
+    &\fk{\attr{Franquicia}}, \fk{\attr{Modelo}}, \attr{FechaVehículo}, \fk{\attr{DNI1}}, \fk{\attr{DNI2}}, \fk{\attr{DNI3}}\bigr)
+    \end{aligned}
+    \]
+    (con clave alternativa $\attr{Matrícula}$), todas las DFs proyectadas sobre $R_1$ tienen como determinante a $\attr{Número}$ o a $\attr{Matrícula}$, que son superclaves de $R_1$. Luego $R_1$ ya está en \fn{FNBC}.
+\end{enumerate}
+
+La descomposición en \fn{FNBC} resultante consta de 5 esquemas:
+\begin{itemize}
+    \item $\esqrel{R_1}\bigl(\pk{\attr{Número}}, \attr{Matrícula}, \attr{CompañíaSeguros}, \attr{DNITomador}, \attr{Fecha}, \fk{\attr{Tipo}},$ \\
+          $\qquad\quad\;\;\fk{\attr{Franquicia}}, \fk{\attr{Modelo}}, \attr{FechaVehículo}, \fk{\attr{DNI1}}, \fk{\attr{DNI2}}, \fk{\attr{DNI3}}\bigr)$
+    \item $\esqrel{R_2}{\pk{\attr{Franquicia}, \attr{Modelo}, \attr{Tipo}}, \attr{Cuota}}$
+    \item $\esqrel{R_3}{\pk{\attr{DNI1}}, \attr{Nombre1}}$
+    \item $\esqrel{R_4}{\pk{\attr{DNI2}}, \attr{Nombre2}}$
+    \item $\esqrel{R_5}{\pk{\attr{DNI3}}, \attr{Nombre3}}$
+\end{itemize}
+
+\paragraph{Propiedades de la descomposición resultante:}
+\begin{itemize}
+    \item \textbf{Forma normal:} Los 5 esquemas están en \fn{FNBC} (y, por consiguiente, en \fn{3FN}).
+    \item \textbf{Reunión sin pérdida:} Sí. Cada extracción binaria tiene por intersección el determinante de la DF extraída, cuyo cierre cubre exactamente la tabla extraída ($\attr{DNI1}$, $\attr{DNI2}$, $\attr{DNI3}$ y $\{\attr{Franquicia}, \attr{Modelo}, \attr{Tipo}\}$).
+    \item \textbf{Preservación de dependencias:} Sí. Se preservan las 8 dependencias funcionales de $F$ ($0$ dependencias perdidas): $\df{\attr{Número}}{\dots}$ y $\df{\attr{Matrícula}}{\dots}$ quedan dentro de $R_1$, mientras que las 4 dependencias transitivas quedan respectivamente en $R_2, R_3, R_4, R_5$.
+\end{itemize}
+\emph{Nota comparativa con síntesis \fn{3FN}:} El recubrimiento minimal $F_{\min}$ separa $\df{\attr{Matrícula}}{\attr{FechaVehículo}, \attr{Modelo}, \attr{Número}}$ de $\df{\attr{Número}}{\dots}$, por lo que el algoritmo de síntesis \fn{3FN} puro produciría 6 esquemas (dividiendo $R_1$ en los atributos de la póliza por $\attr{Número}$ y los del vehículo $(\pk{\attr{Matrícula}}, \attr{FechaVehículo}, \attr{Modelo}, \fk{\attr{Número}})$), manteniendo igualmente reunión sin pérdida y preservación de dependencias.
+\end{solucion}

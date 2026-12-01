@@ -1,0 +1,318 @@
+\chapter{Metodología de Diseño y Captura de Requisitos}
+
+\section[Captura de Requisitos de Datos y Transacciones (\texttt{ej-FasesModelado-Requisitos.pdf})]{Captura de Requisitos de Datos y Transacciones\\{\normalsize(\texttt{ej-FasesModelado-Requisitos.pdf})}}
+
+\subsection{Ejercicio 1: DreamHome (Ejemplo del libro básico)}
+
+\begin{enunciado}[ej-FasesModelado-Requisitos.pdf — Ejercicio 1]
+Leer el Anexo A.1 del libro básico (\cite{Connolly05}) y completar la información sobre los requisitos de este ejemplo disponible en las transparencias del tema.
+
+\textbf{Información de las transparencias — Requisitos de datos:}
+\begin{itemize}
+  \item Sobre cada cliente almacenamos el dni, nombre, dirección, tipo de inmueble que busca, precio máximo que está dispuesto a pagar, y un teléfono de contacto. También se almacena qué empleado le ha registrado, en qué fecha se ha registrado, y algunos detalles acerca de la sucursal en la que se ha registrado. En el momento del registro se le asigna un número único de cliente.
+  \item Sobre cada inmueble se almacenan su dirección (calle, ciudad, código postal), tipo, número de habitaciones, importe del alquiler mensual y detalles concernientes al propietario del inmueble.
+  \item Sobre cada propietario \dots
+  \item Cada vez que se hace un contrato de alquiler se guarda información sobre \dots
+  \item Para cada empleado se almacenan datos como dni, \dots
+  \item Los datos de la nómina de un empleado sólo debe poder verlos el personal del departamento de Nóminas. Estarán activos mientras el empleado permanezca en la empresa.
+\end{itemize}
+
+\textbf{Transacciones:} (completar a partir del Anexo A.1 de \cite{Connolly05}).
+\end{enunciado}
+
+\begin{solucion}
+Siguiendo la metodología de diseño de bases de datos de Connolly y Begg~\cite{Connolly05} (Anexo A.1, caso de estudio de la agencia inmobiliaria \textit{DreamHome}), se completan los requisitos de datos y de transacciones integrando los puntos esbozados en las transparencias del tema con la especificación íntegra del caso práctico.
+
+\begin{nota}[Trazabilidad de requisitos]
+Los datos indicados explícitamente en las transparencias (como el \attr{dni} de clientes y empleados o la restricción de acceso a nóminas) se mantienen íntegros y se completan con los atributos, reglas de negocio y transacciones del Anexo A.1 de~\cite{Connolly05} (sucursales, propietarios particulares y empresariales, visitas, contratos de alquiler y anuncios en prensa).
+\end{nota}
+
+\subsubsection*{1. Especificación de requisitos de datos}
+
+\begin{enumerate}
+  \item \textbf{Sucursales (\ent{Sucursal}):} Cada sucursal posee un número único de sucursal, dirección compuesta (\attr{calle}, \attr{ciudad}, \attr{código\_postal}) y hasta tres números de \attr{teléfono} de contacto. Cada sucursal tiene asignado un único empleado con el cargo de Director, del cual se registra la fecha en la que asumió la dirección y, en su caso, una prima anual por gestión.
+  \item \textbf{Empleados (\ent{Empleado}):} Se almacena un número único de empleado, \attr{dni}, \attr{nombre} completo, \attr{dirección}, \attr{teléfono}, \attr{sexo}, \attr{fecha\_nacimiento}, \attr{cargo} (Director, Supervisor, Asistente, etc.), \attr{salario} anual, \attr{fecha\_incorporación} y la sucursal en la que trabaja. Algunos empleados actúan como supervisores (un supervisor gestiona como máximo a $10$ empleados en su sucursal).
+  \begin{itemize}
+    \item \textit{Seguridad y ciclo de vida (transparencias):} Los datos de nómina/salario de cada empleado solo pueden ser consultados por el personal autorizado del departamento de Nóminas (además de la dirección correspondiente) y permanecen activos exclusivamente mientras el empleado siga en la empresa; tras su baja pasan a estado inactivo o histórico según normativa laboral.
+  \end{itemize}
+  \item \textbf{Clientes / Inquilinos potenciales (\ent{Cliente}):} Al registrarse en una sucursal se le asigna un número único de cliente y se registra su \attr{dni}, \attr{nombre}, \attr{dirección}, \attr{teléfono} de contacto, \attr{tipo\_inmueble} preferido, \attr{alquiler\_máximo} mensual que está dispuesto a pagar, el \ent{Empleado} que tramitó el alta, la \attr{fecha\_registro} y la \ent{Sucursal} donde se registró (número y dirección de sucursal).
+  \item \textbf{Inmuebles en alquiler (\ent{Inmueble}):} Cada inmueble se identifica mediante un número único de inmueble y almacena su dirección (\attr{calle}, \attr{ciudad}, \attr{código\_postal}), \attr{tipo} (piso, casa, estudio, etc.), \attr{número\_habitaciones}, \attr{alquiler\_mensual}, los datos de su \ent{Propietario}, el \ent{Empleado} encargado de su gestión (un empleado puede gestionar hasta $100$ inmuebles simultáneamente) y la \ent{Sucursal} en la que está registrado.
+  \item \textbf{Propietarios (\ent{Propietario}):} Se distingue entre propietarios particulares y empresariales, ambos con un número único de propietario, \attr{dirección} y \attr{teléfono}:
+  \begin{itemize}
+    \item \textit{Propietario particular:} \attr{nombre} (y opcionalmente \attr{dni}).
+    \item \textit{Propietario empresa:} \attr{nombre\_empresa}, \attr{tipo\_negocio} y \attr{nombre\_contacto}.
+  \end{itemize}
+  \item \textbf{Visitas a inmuebles (\ent{Visita}):} Cada vez que un cliente visita un inmueble en alquiler se almacena el cliente, el inmueble, la \attr{fecha\_visita} y los \attr{comentarios} realizados por el cliente acerca del inmueble.
+  \item \textbf{Contratos de alquiler (\ent{ContratoAlquiler}):} Cuando se formaliza un alquiler se asigna un número único de contrato y se almacena el \ent{Cliente} arrendatario, el \ent{Inmueble} alquilado, el \attr{alquiler\_mensual} acordado, el \attr{método\_pago}, el importe de la \attr{fianza} o depósito, un indicador de si la fianza ha sido abonada (\attr{pagada}), la \attr{fecha\_inicio}, la \attr{fecha\_fin} y la \attr{duración} (normalmente entre $3$ meses y $1$ año, pudiendo ser un dato derivado de las fechas).
+  \item \textbf{Publicidad en prensa (\ent{Periódico} y \ent{Anuncio}):} Para promocionar inmuebles se publican anuncios en periódicos locales. De cada periódico se almacena su \attr{nombre} (identificador), \attr{dirección}, \attr{teléfono} y \attr{persona\_contacto}; de cada anuncio se guarda el inmueble anunciado, el periódico, la \attr{fecha\_publicación} y el \attr{coste}.
+\end{enumerate}
+
+\subsubsection*{2. Especificación de requisitos de transacciones}
+
+En la Tabla~\ref{tab:dreamhome-tx} se recogen las transacciones principales del sistema DreamHome, clasificadas en operaciones de entrada/actualización, baja/cierre y consulta/informe, junto con las vistas de usuario autorizadas.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X l @{}}
+\toprule
+\textbf{ID} & \textbf{Tipo} & \textbf{Descripción de la transacción} & \textbf{Perfil / Vista} \\
+\midrule
+T1 & Inserción & Dar de alta una nueva sucursal con sus teléfonos y asignar su Director. & Dirección \\
+T2 & Inserción / Mod. & Registrar un nuevo empleado, asignar supervisor y actualizar o desactivar su nómina al causar baja. & Dirección / Nóminas \\
+T3 & Inserción & Registrar un cliente en una sucursal anotando el empleado registrador, preferencias de tipo y alquiler máximo. & Asistente / Supervisor \\
+T4 & Inserción & Dar de alta un propietario (particular o empresa) y registrar un inmueble asignándole empleado gestor y sucursal. & Supervisor / Asistente \\
+T5 & Inserción & Registrar una visita de un cliente a un inmueble junto con sus comentarios. & Asistente \\
+T6 & Inserción / Mod. & Formalizar un contrato de alquiler (verificando disponibilidad del inmueble y registro del cliente) y marcar la fianza como pagada. & Supervisor / Asistente \\
+T7 & Inserción & Registrar la publicación de un anuncio de un inmueble en un periódico con su fecha y coste. & Asistente \\
+T8 & Consulta & Buscar inmuebles disponibles en una ciudad que coincidan con el tipo y no superen el alquiler máximo de un cliente. & Asistente / Cliente \\
+T9 & Consulta & Mostrar el historial de visitas y comentarios recibidos para un inmueble concreto. & Supervisor / Asistente \\
+T10 & Consulta & Listar los empleados de cada sucursal y sus salarios totales (acceso restringido al departamento de Nóminas). & Nóminas / Dirección \\
+T11 & Consulta & Obtener la lista de contratos de alquiler que finalizan en los próximos $30$ días y el total de contratos activos por sucursal. & Director / Supervisor \\
+T12 & Consulta & Calcular el gasto total en anuncios de prensa por inmueble o por periódico en un periodo dado. & Director \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Catálogo de transacciones principales para el caso DreamHome.}
+\label{tab:dreamhome-tx}
+\end{center}
+\end{solucion}
+
+\subsection{Ejercicio 2: Venta por Internet}
+
+\begin{enunciado}[ej-FasesModelado-Requisitos.pdf — Ejercicio 2]
+Proponer requisitos de datos y transacciones para el siguiente problema:
+
+En una empresa de venta por internet se almacenan los datos sobre sus usuarios (compradores) y sus cestas de la compra. Cada usuario de este servicio de venta está registrado en el sistema, y aporta datos sobre el número de cuenta o de tarjeta al que se cargarán sus compras, su dirección, y DNI. Cada uno de estos usuarios tiene una ``cesta de la compra'' en la que puede ir introduciendo aquellos productos del catálogo que le interesan, indicando además cuántas unidades quiere comprar de cada uno. Cada producto que se oferta en el catálogo tiene una fotografía, descripción, precio y período de garantía.
+
+En realidad, el hecho de introducir un producto en la cesta no significa que automáticamente el usuario lo compre, sino que así podrá hacer cálculos para saber a cuánto asciende el importe total de su cesta, quitar productos de la cesta, o decidir cuáles quiere comprar y cuáles quiere dejar en la cesta para comprarlos más adelante.
+
+Cada vez que el usuario confirma la compra de un producto, su importe se carga automáticamente a la cuenta o tarjeta que ha proporcionado y se elimina de la cesta del comprador. Si esta operación tiene éxito (la empresa ha podido cobrar el producto), se hace la entrega del artículo al cliente en su domicilio. Para controlar las entregas, cada cliente firma un acuse de recibo en el momento de la entrega, y los datos sobre el repartidor y fecha en que se ha hecho la entrega se almacenan en la base de datos. Así se evitarán posibles reclamaciones indebidas por parte de clientes que afirmen no haber recibido algún producto y se controlarán las fechas de inicio (fecha de entrega) y fin de la garantía de cada artículo entregado. Cada vez que un cliente reclame una reparación o cambio se le pedirá el número de serie del artículo sobre el que reclama para comprobar su garantía.
+\end{enunciado}
+
+\begin{solucion}
+A partir del análisis del enunciado, se especifican los requisitos de datos (entidades, atributos, identificadores y reglas de negocio) y los requisitos de transacciones (operaciones de actualización y consulta) correspondientes a la fase de captura y análisis de requisitos.
+
+\subsubsection*{1. Requisitos de datos}
+
+\begin{enumerate}
+  \item \textbf{Usuarios (compradores):}
+  \begin{itemize}
+    \item \textit{Datos:} \attr{DNI} (identificador único del usuario registrado), \attr{dirección} postal de entrega, y datos del medio de pago (\attr{número\_cuenta} o \attr{número\_tarjeta}, excluyentes o al menos uno obligatorio). De manera complementaria para la identificación personal en facturas y entregas se recomienda almacenar el \attr{nombre} completo del usuario.
+    \item \textit{Reglas:} Todo usuario dispone de una única cesta de la compra activa asociada.
+  \end{itemize}
+
+  \item \textbf{Productos del catálogo:}
+  \begin{itemize}
+    \item \textit{Datos:} \attr{código\_producto} (identificador único de catálogo), \attr{descripción}, \attr{fotografía} (referencia o contenido binario de imagen), \attr{precio} unitario vigente ($\ge 0$) y \attr{período\_garantía} (duración en días o meses).
+  \end{itemize}
+
+  \item \textbf{Cesta de la compra (ítems en cesta):}
+  \begin{itemize}
+    \item \textit{Datos:} referencia al \ent{Usuario} propietario, referencia al \ent{Producto} incluido y \attr{cantidad} de unidades deseadas (entero $> 0$).
+    \item \textit{Datos derivados:} importe parcial de cada línea ($\attr{cantidad} \times \attr{precio}$) e importe total de la cesta ($\sum \attr{cantidad} \times \attr{precio}$).
+    \item \textit{Reglas:} Añadir un producto a la cesta no genera cargo ni compromiso de compra; el usuario puede seleccionar qué productos de su cesta confirma para comprar y cuáles conserva para más adelante.
+  \end{itemize}
+
+  \item \textbf{Compras y artículos comprados (unidades físicas):}
+  \begin{itemize}
+    \item \textit{Datos de la compra:} \attr{id\_compra} (identificador único), \ent{Usuario} comprador, \attr{fecha\_compra}, \attr{importe\_cobrado} (calculado con el precio vigente en el momento de la confirmación), \attr{medio\_pago\_usado} y \attr{estado\_cobro} (autorizado/exitoso o rechazado).
+    \item \textit{Datos de cada artículo individual:} dado que la garantía y las reclamaciones se verifican mediante el \attr{número\_serie} de cada unidad entregada, cada unidad física vendida de un \ent{Producto} debe quedar registrada con su \attr{número\_serie} único, vinculado a la compra y al producto correspondiente.
+  \end{itemize}
+
+  \item \textbf{Entregas y acuse de recibo:}
+  \begin{itemize}
+    \item \textit{Datos del repartidor:} \attr{id\_repartidor} (o DNI), \attr{nombre\_repartidor} y \attr{teléfono}.
+    \item \textit{Datos de la entrega:} \ent{Artículo} (por su \attr{número\_serie}) o lote de artículos entregados, \ent{Repartidor} que efectúa la entrega, \attr{fecha\_entrega}, \attr{dirección\_entrega} y \attr{acuse\_recibo} (constancia/firma del cliente en la entrega).
+    \item \textit{Reglas:} Solo se entrega un artículo si el cobro de su compra ha tenido éxito. La \attr{fecha\_inicio\_garantía} coincide con la \attr{fecha\_entrega}, y la \attr{fecha\_fin\_garantía} se obtiene sumando el \attr{período\_garantía} del producto a dicha fecha de entrega (puede almacenarse o derivarse).
+  \end{itemize}
+
+  \item \textbf{Reclamaciones de garantía:}
+  \begin{itemize}
+    \item \textit{Datos:} \attr{id\_reclamación}, \attr{número\_serie} del artículo reclamado, \attr{fecha\_reclamación}, \attr{tipo} (reparación o cambio), \attr{motivo} y \attr{estado} (aceptada en garantía, rechazada por garantía expirada, resuelta).
+  \end{itemize}
+\end{enumerate}
+
+\subsubsection*{2. Requisitos de transacciones}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{ID} & \textbf{Categoría} & \textbf{Descripción de la transacción y reglas operativas} \\
+\midrule
+T1 & Gestión usuarios & Dar de alta a un comprador (DNI, dirección y cuenta/tarjeta) y modificar su dirección o medio de pago. \\
+T2 & Gestión catálogo & Insertar nuevos productos en el catálogo, actualizar precios/descripciones/garantías o descatalogar productos. \\
+T3 & Gestión cesta & Añadir un producto a la cesta del usuario con $k$ unidades, modificar la cantidad de una línea o eliminar un producto de la cesta. \\
+T4 & Consulta cesta & Listar los productos de la cesta de un usuario, calcular los subtotales por producto y el importe total actual de la cesta. \\
+T5 & Confirmación compra & Transacción atómica: para los productos seleccionados de la cesta de un usuario, calcular el importe, efectuar el cargo en su cuenta/tarjeta y, \emph{solo si el cobro tiene éxito}, registrar la compra, asignar los números de serie y eliminar esos productos de la cesta (conservando el resto). \\
+T6 & Registro entrega & Registrar la entrega a domicilio de un artículo (por número de serie), asociar al repartidor, la fecha de entrega y el acuse de recibo firmado, activando el período de garantía. \\
+T7 & Verificación entrega & Ante una reclamación de no recepción de un cliente, consultar fecha de entrega, repartidor responsable y acuse de recibo firmado. \\
+T8 & Comprobación garantía & Dado el \attr{número\_serie} de un artículo, obtener la fecha de entrega y el período de garantía del producto para determinar si sigue vigente en la fecha actual y registrar la solicitud de reparación o cambio. \\
+T9 & Consultas resumen & Obtener histórico de compras por usuario, entregas realizadas por cada repartidor en una fecha y estadísticas de reclamaciones por producto. \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Especificación de transacciones para la empresa de venta por internet.}
+\end{center}
+\end{solucion}
+
+\section[Caso Práctico: Base de Datos para la SEMINCI (\texttt{SEMINCITDBD.pdf})]{Caso Práctico: Base de Datos para la SEMINCI\\{\normalsize(\texttt{SEMINCITDBD.pdf})}}
+
+\begin{enunciado}[SEMINCITDBD.pdf — Especificación de requisitos SEMINCI]
+\textbf{Base de Datos para la Seminci — Qué datos queremos almacenar:}
+\begin{enumerate}
+  \item ¿Cuáles son las películas nominadas?
+  \item ¿Cuál es el equipo detrás de esas películas?
+  \item ¿Cuáles son las películas premiadas?
+  \item ¿Cuáles son los invitados (p. ej., actores famosos)?
+  \item ¿Cuáles son las categorías?
+  \item ¿Histórico de todas las ediciones?
+\end{enumerate}
+
+\textbf{Preguntas detalladas:}
+\begin{itemize}
+  \item \textbf{Relacionadas con las películas:} Año de publicación; director; nominaciones previas (fecha, tipo de categoría, festival); equipo de una película (director, director de fotografía, luces, reparto o elenco de actores); género (comedia, drama\dots); título; país de origen; tipo (cortometraje, largometraje); productora; portada/cartel (una imagen); versión original (VO).
+  \item \textbf{Categorías:} Cantidad de películas nominadas en una categoría; cantidad de películas total por edición; cantidad total de películas histórico; cuáles son las categorías del festival (como es para la Seminci solo nos interesa el festival de la Seminci, ninguna más). \textit{Requisito:} Cada categoría tiene un premio.
+  \item \textbf{Invitados:} Nombre, nacionalidad, historial de películas.
+  \item \textbf{Ediciones:} En qué edición estuvo cada persona invitada; qué premios hubo en una edición; cuál fue la primera edición; cuál ha sido la última edición; cuántas ediciones ha habido.
+\end{itemize}
+
+\textbf{Requisitos resumidos del documento:}
+\begin{itemize}
+  \item \textbf{Películas:} Año de publicación, Director, Nominaciones previas (Fecha, tipo de categoría, festival), Equipo (director, director de fotografía, luces, reparto o elenco de actores), Género, Título, País, Tipo (cortometraje, largometraje), Productora, Portada/Cartel (una imagen), VO.
+  \item \textbf{Ediciones:} Fecha, Invitados, Nominaciones, Categorías, Ganadores, Carteles, Películas proyectadas.
+  \item \textbf{Categoría:} Película premiada; películas nominadas $\ge 2$.
+\end{itemize}
+\end{enunciado}
+
+\begin{solucion}
+Este caso práctico reproduce la fase de \textbf{recopilación y análisis de requisitos} (notas de entrevista y listas de verificación previas al diseño conceptual) para la base de datos de la \textit{Semana Internacional de Cine de Valladolid (SEMINCI)}. A continuación se responden las seis preguntas analíticas principales, se resuelven las ambigüedades detectadas y se formalizan los requisitos de datos y consultas.
+
+\subsubsection*{1. Respuesta a las 6 preguntas analíticas fundamentales}
+
+\begin{enumerate}
+  \item \textbf{¿Cuáles son las películas nominadas?} \\
+  Se necesita registrar la participación competitiva de cada \ent{Película} en una \ent{Edición} concreta y dentro de una \ent{Categoría} del festival (relación o entidad asociativa \rel{NOMINACIÓN}). Además, para responder a las nominaciones previas externas (en otros festivales antes de la SEMINCI), cada película debe poder almacenar sus menciones anteriores (\attr{fecha}, \attr{tipo\_categoría}, \attr{festival}).
+
+  \item \textbf{¿Cuál es el equipo detrás de esas películas?} \\
+  Debe modelarse una entidad \ent{Profesional} (o \ent{Persona}) vinculada a \ent{Película} mediante una relación \rel{PARTICIPAR\_EQUIPO} con atributo \attr{rol} (director, director de fotografía, iluminación/luces, actor de reparto o elenco, etc.). Así una misma persona puede desempeñar distintos papeles en una o varias películas sin duplicar sus datos personales.
+
+  \item \textbf{¿Cuáles son las películas premiadas?} \\
+  Dado que cada categoría en una edición otorga un premio a una película ganadora (de entre las nominadas en esa edición y categoría), se registra el resultado \rel{PREMIAR} / \rel{GANAR} (o un atributo booleano/rol en la nominación, junto con la información del \ent{Premio} asignado a la categoría). Toda película premiada en una categoría y edición debe estar previamente nominada en ella.
+
+  \item \textbf{¿Cuáles son los invitados (p. ej., actores famosos)?} \\
+  Deben almacenarse las personas invitadas al festival (\attr{nombre}, \attr{nacionalidad} e \attr{historial\_películas}) y asociarlas a cada \ent{Edición} a la que asisten (\rel{ASISTIR}). Si un invitado es además un profesional presente en el sistema (p. ej. actor o director de una película del festival), compartir una superentidad \ent{Persona} evita duplicidades y permite derivar parte de su filmografía en el festival, completando el historial externo si ha participado en películas no proyectadas en la SEMINCI.
+
+  \item \textbf{¿Cuáles son las categorías?} \\
+  Entidad \ent{Categoría} exclusiva de la SEMINCI (Espiga de Oro, Mejor Dirección, Mejor Cortometraje, etc.), cada una con su \ent{Premio} asociado. Como indica el documento, no se modelan categorías de otros festivales como catálogo independiente (solo el festival SEMINCI).
+
+  \item \textbf{¿Histórico de todas las ediciones?} \\
+  Entidad \ent{Edición} identificada por su \attr{número\_edición} (o año) y con atributo \attr{fecha} (fecha de inicio/celebración) y \attr{carteles} oficiales. Todas las relaciones de proyección, nominación, premios e invitados se vinculan a \ent{Edición}, garantizando la trazabilidad histórica completa desde la primera edición hasta la última.
+\end{enumerate}
+
+\subsubsection*{2. Decisiones de modelado sobre ambigüedades del documento}
+
+\begin{pauta}[Depuración de requisitos según pautas de diseño]
+Al contrastar las listas de preguntas y requisitos de \texttt{SEMINCITDBD.pdf} se detectan varios puntos que requieren decisión explícita antes de pasar al esquema conceptual:
+\begin{itemize}
+  \item \textbf{Festival único vs.\ nominaciones previas:} Aunque se indica que solo interesan las categorías de la SEMINCI, las películas registran \emph{nominaciones previas} con fecha, tipo de categoría y festival. Estas se modelan como un atributo multivaluado compuesto (o entidad débil \ent{NominaciónExterna}) dependiente de \ent{Película}, sin crear una entidad \ent{Festival} completa con sus propias categorías.
+  \item \textbf{Director como parte del equipo:} Se pide tanto «cuál es su director» como «equipo de una película (director, director de fotografía, luces, reparto)». Para evitar redundancia, el director se representa con el rol \texttt{Director} dentro de la participación en el equipo, exigiendo por regla de negocio que toda película tenga al menos un miembro con rol \texttt{Director}.
+  \item \textbf{Películas proyectadas frente a nominadas:} En «Ediciones» aparecen tanto \emph{películas proyectadas} como \emph{nominaciones}. Una película puede proyectarse en una edición fuera de concurso (sin estar nominada a premio), por lo que conviene distinguir la relación \rel{PROYECTAR} (película en edición) de \rel{NOMINAR} (película en categoría de una edición), con la restricción de que toda película nominada en una edición debe haber sido proyectada en ella.
+  \item \textbf{Carteles de película y de edición:} Cada película tiene una única \attr{portada\_cartel} (imagen), mientras que una edición puede tener uno o varios \attr{carteles} promocionales (multivaluado).
+  \item \textbf{Regla de mínimos en categoría:} En cada edición y categoría en concurso deben existir al menos $2$ películas nominadas ($\ge 2$), y cada categoría tiene asociado un premio.
+\end{itemize}
+\end{pauta}
+
+\subsubsection*{3. Diccionario estructurado de requisitos de datos}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Concepto} & \textbf{Tipo} & \textbf{Atributos, identificador y restricciones principales} \\
+\midrule
+\ent{Película} & Entidad & \pk{id\_película}, \attr{título}, \attr{año\_publicación}, \attr{país\_origen}, \attr{tipo} (\textit{cortometraje} / \textit{largometraje}), \attr{género} (multivaluado: comedia, drama\dots), \attr{productora}, \attr{VO} (versión original / idioma), \attr{portada\_cartel} (imagen), \attr{nominaciones\_previas} (compuesto multivaluado: \attr{fecha}, \attr{tipo\_categoría}, \attr{festival}). \\
+\ent{Persona} & Entidad & \pk{id\_persona}, \attr{nombre}, \attr{nacionalidad}. Superentidad (o entidad unificada) para miembros de equipo e invitados; para invitados se recoge además \attr{historial\_películas} (obras externas o derivables). \\
+\ent{Edición} & Entidad & \pk{nro\_edición}, \attr{fecha\_inicio}, \attr{fecha\_fin}, \attr{carteles} (multivaluado de imágenes). \\
+\ent{Categoría} & Entidad & \pk{id\_categoría}, \attr{nombre\_categoría}, \attr{premio} (descripción/dotación del premio asociado a la categoría). \\
+\rel{EQUIPO} & Relación ($N:M$) & Asocia \ent{Persona} y \ent{Película} con atributo \attr{rol} (director, fotografía, luces, actor/reparto\dots; puede ser múltiple si una persona ejerce varios roles). \\
+\rel{PROYECTAR} & Relación ($N:M$) & Asocia \ent{Película} y \ent{Edición} para recoger todas las películas proyectadas en cada edición. \\
+\rel{NOMINAR} & Relación ternaria & Asocia \ent{Película}, \ent{Categoría} y \ent{Edición}, con atributo \attr{es\_ganadora} (booleano) o relación derivada/subconjunto \rel{PREMIAR}. Restricción: $\ge 2$ películas nominadas por pareja (\ent{Edición}, \ent{Categoría}). \\
+\rel{ASISTIR} & Relación ($N:M$) & Asocia \ent{Persona} (en calidad de invitado) con \ent{Edición}. \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Diccionario de requisitos conceptuales para la base de datos de la SEMINCI.}
+\end{center}
+
+\subsubsection*{4. Cobertura de las consultas analíticas planteadas}
+
+\begin{itemize}
+  \item \textbf{Sobre películas:} Todas las fichas devuelven \attr{título}, \attr{año\_publicación}, \attr{país\_origen}, \attr{tipo}, \attr{género}, \attr{productora}, \attr{portada\_cartel}, \attr{VO}, listado de \attr{nominaciones\_previas} y el equipo completo filtrado o agrupado por \attr{rol} (incluyendo el director).
+  \item \textbf{Sobre categorías y métricas:}
+  \begin{itemize}
+    \item \textit{Cantidad de películas nominadas en una categoría (por edición o global):} recuento sobre \rel{NOMINAR} agrupado por \ent{Categoría} (y \ent{Edición}).
+    \item \textit{Cantidad total de películas por edición:} recuento de películas distintas proyectadas en cada \ent{Edición} sobre \rel{PROYECTAR}.
+    \item \textit{Cantidad total de películas histórico:} recuento total de tuplas en \ent{Película} (o películas proyectadas distintas a lo largo de todas las ediciones).
+    \item \textit{Categorías de la SEMINCI y premio de cada una:} consulta directa sobre \ent{Categoría}.
+  \end{itemize}
+  \item \textbf{Sobre invitados y ediciones:}
+  \begin{itemize}
+    \item \textit{Ediciones a las que asistió cada invitado:} consulta sobre \rel{ASISTIR} unida a \ent{Edición}.
+    \item \textit{Premios otorgados en una edición:} consulta sobre \rel{NOMINAR} filtrada por \ent{Edición} y $\attr{es\_ganadora} = \text{Verdadero}$, obteniendo la \ent{Categoría}, su \attr{premio} y la \ent{Película} ganadora.
+    \item \textit{Primera edición, última edición y número total de ediciones:} agregaciones $\min(\attr{nro\_edición})$ / $\min(\attr{fecha\_inicio})$, $\max(\dots)$ y $\text{count}(*)$ sobre \ent{Edición}.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{5. Esquema conceptual preliminar (visión global)}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.6cm and 2.2cm]
+  \node[entidad] (pel) {PELÍCULA};
+  \node[atributo clave, above left=0.9cm and 0.8cm of pel] (idpel) {id\_película};
+  \node[atributo, left=1.4cm of pel] (tit) {título};
+  \node[atributo multivaluado, below left=0.9cm and 0.8cm of pel] (nomprev) {nom\_previas};
+
+  \node[relacion, right=2.0cm of pel] (eq) {equipo};
+  \node[atributo, above=0.9cm of eq] (rol) {rol};
+  \node[entidad, right=2.0cm of eq] (per) {PERSONA};
+  \node[atributo clave, above right=0.8cm and 0.6cm of per] (idper) {id\_persona};
+  \node[atributo, right=1.2cm of per] (nac) {nacionalidad};
+
+  \node[relacion, below=1.8cm of pel] (proy) {proyectar};
+  \node[entidad, below=1.8cm of proy] (ed) {EDICIÓN};
+  \node[atributo clave, below left=0.8cm and 0.6cm of ed] (nroed) {nro\_edición};
+  \node[atributo multivaluado, left=1.4cm of ed] (cart) {carteles};
+
+  \node[relacion, right=2.3cm of ed] (asis) {asistir};
+  \node[relacion, left=2.5cm of proy] (nom2) {nominar};
+  \node[atributo, left=1.1cm of nom2] (gan) {ganadora};
+  \node[entidad, below=1.8cm of nom2] (cat) {CATEGORÍA};
+  \node[atributo clave, left=1.2cm of cat] (idcat) {id\_categoría};
+  \node[atributo, below=0.9cm of cat] (prem) {premio};
+
+  \draw[linea er] (pel) -- (idpel);
+  \draw[linea er] (pel) -- (tit);
+  \draw[linea er] (pel) -- (nomprev);
+
+  \draw[linea er] (pel) -- node[cardinalidad, above] {[0,N]} (eq);
+  \draw[linea er] (eq) -- node[cardinalidad, above] {[1,N]} (per);
+  \draw[linea er] (eq) -- (rol);
+  \draw[linea er] (per) -- (idper);
+  \draw[linea er] (per) -- (nac);
+
+  \draw[linea er] (pel) -- node[cardinalidad, right] {[0,N]} (proy);
+  \draw[linea er] (proy) -- node[cardinalidad, right] {[1,N]} (ed);
+  \draw[linea er] (ed) -- (nroed);
+  \draw[linea er] (ed) -- (cart);
+
+  \draw[linea er] (per) |- node[cardinalidad, near end, above] {[0,N]} (asis);
+  \draw[linea er] (asis) -- node[cardinalidad, above] {[0,N]} (ed);
+
+  \draw[linea er] (pel) -| node[cardinalidad, near end, left] {[0,N]} (nom2);
+  \draw[linea er] (nom2) -- node[cardinalidad, left] {[2,N]} (cat);
+  \draw[linea er] (nom2) |- node[cardinalidad, near start, right] {[1,N]} (ed);
+  \draw[linea er] (nom2) -- (gan);
+  \draw[linea er] (cat) -- (idcat);
+  \draw[linea er] (cat) -- (prem);
+\end{diagramatikz}
+\captionof{figure}{Esquema conceptual E/R preliminar para la base de datos de la SEMINCI.}
+\end{center}
+\end{solucion}

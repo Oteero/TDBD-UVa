@@ -1,0 +1,85 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+\input{preamble}
+
+\begin{document}
+
+% --- Portada académica ---
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \centering
+  \vspace*{1.5cm}
+
+  {\large\scshape\color{uvaSlate} Universidad de Valladolid --- Escuela de Ingeniería Informática\par}
+  \vspace{0.35cm}
+  {\normalsize\color{uvaSlate} Grado en Ingeniería Informática\par}
+
+  \vspace{2.2cm}
+  {\color{uvaBlue}\rule{\textwidth}{1.5pt}}\par
+  \vspace{1.0cm}
+  {\Huge\bfseries\color{uvaBlue} Ejercicios Resueltos de la Asignatura\par}
+  \vspace{0.7cm}
+  {\Large\itshape\color{uvaAccent} Tecnología y Diseño de Bases de Datos --- Grado en Ingeniería Informática, UVa\par}
+  \vspace{1.0cm}
+  {\color{uvaBlue}\rule{\textwidth}{1.5pt}}\par
+
+  \vspace{2.5cm}
+  \begin{tcolorbox}[
+    width=0.82\textwidth,
+    colback=bgDef,
+    colframe=uvaBlue,
+    boxrule=0.7pt,
+    arc=3pt,
+    top=10pt,
+    bottom=10pt
+  ]
+    \centering
+    {\large\textbf{\color{uvaBlue} Profesora:} Mercedes Martínez\par}
+    \vspace{0.35cm}
+    {\normalsize\color{uvaSlate} Departamento de Informática --- Área de Lenguajes y Sistemas Informáticos\par}
+  \end{tcolorbox}
+
+  \vfill
+  {\small\color{uvaSlate} Cuaderno completo de boletines, prácticas y exámenes resueltos paso a paso (Temas 3--8).\par}
+  \vspace{0.6cm}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% --- Índice general ---
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% --- Capítulos de ejercicios (Temas 3 a 8) ---
+\setcounter{chapter}{2}
+\include{temas/ej_tema_03}
+\include{temas/ej_tema_04}
+\include{temas/ej_tema_05}
+\include{temas/ej_tema_06}
+\include{temas/ej_tema_07}
+\include{temas/ej_tema_08}
+
+% --- Bibliografía básica ---
+\clearpage
+\begin{thebibliography}{Silberschatz06}
+  \addcontentsline{toc}{chapter}{Bibliografía}
+
+  \bibitem[Connolly05]{Connolly05}
+  Connolly, T. M., \& Begg, C. E. (2005).
+  \textit{Sistemas de bases de datos: un enfoque práctico para diseño, implementación y gestión} (4.\textsuperscript{a} ed.).
+  Pearson Educación / Addison-Wesley.
+
+  \bibitem[Elmasri02]{Elmasri02}
+  Elmasri, R., \& Navathe, S. B. (2002).
+  \textit{Sistemas de bases de datos: conceptos fundamentales} (3.\textsuperscript{a} ed.).
+  Addison-Wesley / Pearson Educación.
+
+  \bibitem[Silberschatz06]{Silberschatz06}
+  Silberschatz, A., Korth, H. F., \& Sudarshan, S. (2006).
+  \textit{Fundamentos de bases de datos} (5.\textsuperscript{a} ed.).
+  McGraw-Hill.
+\end{thebibliography}
+
+\end{document}

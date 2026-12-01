@@ -1,0 +1,1662 @@
+\chapter[Modelado Conceptual: Entidad-Relación y UML]{Modelado Conceptual:\\Entidad-Relación y UML}
+
+\begin{pauta}[Criterios de diseño aplicados (\texttt{pautasER.pdf})]
+En la resolución de todos los ejercicios de este capítulo se aplican de forma sistemática las pautas metodológicas de diseño conceptual de la asignatura (\texttt{pautasER.pdf}, M.~Martínez):
+\begin{enumerate}
+  \item \textbf{Atributo frente a entidad:} un concepto es entidad si aparece repetido en varios tipos de entidad o posee atributos propios; si solo tiene un identificador y participa en una única relación, puede modelarse como atributo.
+  \item \textbf{Acciones como relaciones:} las acciones y eventos suelen modelarse como relaciones, salvo que constituyan \emph{relaciones múltiples} (una misma tupla de entidades puede relacionarse varias veces), en cuyo caso se reifican en una entidad asociativa o débil.
+  \item \textbf{Prohibición de claves ajenas en E/R:} nunca se incluye el identificador de una entidad como atributo de otra; el vínculo se representa mediante una relación.
+  \item \textbf{Identificadores y entidades débiles:} toda entidad debe tener identificador; una entidad solo es débil cuando expresa una dependencia existencial e identificativa natural respecto a una única entidad fuerte (ante la duda, usar entidades fuertes).
+  \item \textbf{Entidades \emph{singleton} y ciclos:} no se modela la propia organización para la que se construye la base de datos si solo tiene una ocurrencia; los ciclos deben revisarse para eliminar relaciones derivadas o redundantes sin pérdida de información.
+\end{enumerate}
+\end{pauta}
+
+\section{Gestor de Noticias (\texttt{pb-er-basico-1819.pdf})}
+
+\begin{enunciado}[pb-er-basico-1819.pdf — Gestor de Noticias]
+En un sistema gestor de contenidos se desea incluir la gestión de noticias (\textit{news}). Para cada una de estas noticias que insertan los usuarios se debe almacenar su contenido o texto, el título que puso su creador, el número que se le asigna a la noticia (a cada noticia se le asignará un número único en la base de datos), los datos sobre el usuario que la inserta, la fecha en que el usuario la creó (o modificó por última vez) y el fichero o ficheros adjuntos que ha insertado. Debe tenerse en cuenta que no es obligatorio que una noticia tenga ficheros adjuntos, y que el mismo fichero puede aparecer como fichero adjunto en varias noticias diferentes. Cuándo insertó el usuario cada fichero no es de interés. Sólo el creador de la noticia puede modificarla, e incluso borrarla.
+
+Se sabe además que cada noticia tiene un único título, una única fecha de creación, y ha sido creada por un único usuario. Además, no hay dos noticias cuyo título coincida, ni tampoco cuyo texto coincida.
+
+Los datos almacenados en el sistema para cada usuario son un identificador, \attr{userid}, que se le asigna cuando se da de alta, un alias que elige en el momento de darse de alta, una cuenta de correo que proporciona en el momento del alta y que se asocia al usuario, la fecha en la que se dio de alta, y el tipo de usuario que se le ha asignado (un único tipo para cada usuario). Una vez dado de alta el único dato que puede modificar es el alias elegido.
+
+En esta base de datos se debe facilitar la consulta de la información referida, su inserción y también su eliminación si es necesario. Se procurará además garantizar aquellos requisitos que se deriven del cumplimiento normativo. Se garantizará que los datos de los usuarios sólo pueden consultarlos ellos mismos y el usuario administrador, además de guardar \textit{passwords} de modo seguro. En lo que se refiere a datos personales, se facilitará el acceso a los propios interesados, así como la cancelación de sus datos, sin por ello dejar de cumplir cualquier otra obligación de conservación de los datos que tenga la empresa.
+
+Proponer un esquema E/R para este problema. Indicar, además, las transacciones más relevantes que debe soportar esta base de datos y validar el esquema propuesto contra estas transacciones.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado y suposiciones}
+
+\begin{nota}[Decisiones y requisitos normativos]
+\begin{itemize}
+  \item \textbf{Entidad \ent{FICHERO}:} Un fichero puede adjuntarse a múltiples noticias ($N:M$), por lo que debe modelarse como entidad independiente con un identificador propio (\attr{id\_fichero}) y atributos básicos (\attr{nombre\_fichero}, \attr{ruta\_o\_contenido}). La relación \rel{adjuntar} no lleva atributo de fecha («cuándo insertó el usuario cada fichero no es de interés»).
+  \item \textbf{Claves alternativas en \ent{NOTICIA} y \ent{USUARIO}:} El identificador principal de \ent{NOTICIA} es \attr{numero}, siendo \attr{titulo} y \attr{texto} claves alternativas únicas. En \ent{USUARIO}, \attr{userid} es el identificador principal y \attr{correo} actúa como clave alternativa única; se incluye \attr{password\_hash} para almacenar la contraseña cifrada de forma segura.
+  \item \textbf{Modificación y fecha:} La noticia almacena \attr{fecha\_creacion\_mod} (fecha de creación o última modificación) conforme al enunciado; solo el usuario creador vinculado mediante \rel{crear} tiene permiso para editarla o borrarla.
+  \item \textbf{Cumplimiento normativo (cancelación frente a conservación):} Para conciliar el derecho de cancelación de datos personales del usuario con la obligación empresarial de conservar determinadas noticias publicadas, la relación \rel{crear} puede modelarse con participación mínima $0$ en el lado de la noticia ($[0,1]$ tras anonimización/baja) o manteniendo un registro seudonimizado del creador; en estado inicial toda noticia nace vinculada a un único creador ($[1,1]$).
+\end{itemize}
+\end{nota}
+
+\subsubsection*{2. Especificación del esquema E/R}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Elemento} & \textbf{Identificador} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{USUARIO} & \pk{userid} & \attr{alias}, \attr{correo} (único), \attr{fecha\_alta}, \attr{tipo\_usuario}, \attr{password\_hash}. \\
+\ent{NOTICIA} & \pk{numero} & \attr{titulo} (único), \attr{texto} (único), \attr{fecha\_creacion\_mod}. \\
+\ent{FICHERO} & \pk{id\_fichero} & \attr{nombre}, \attr{tipo\_mime}, \attr{contenido\_ruta}. \\
+\rel{crear} & --- & Asocia \ent{USUARIO} $[0,N]$ con \ent{NOTICIA} $[1,1]$ (o $[0,1]$ si el autor cancela sus datos personales y la noticia se conserva anonimizada). \\
+\rel{adjuntar} & --- & Asocia \ent{NOTICIA} $[0,N]$ con \ent{FICHERO} $[0,N]$. \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Elementos del esquema E/R para el Gestor de Noticias.}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.6cm and 2.3cm]
+  \node[entidad] (usr) {USUARIO};
+  \node[atributo clave, above left=0.8cm and 0.9cm of usr] (uid) {userid};
+  \node[atributo, left=1.5cm of usr] (alias) {alias};
+  \node[atributo, below left=0.8cm and 0.9cm of usr] (correo) {correo};
+  \node[atributo, below=1.0cm of usr] (falta) {fecha\_alta};
+  \node[atributo, above=1.0cm of usr] (tipo) {tipo\_usuario};
+  \node[atributo, above right=0.8cm and 0.4cm of usr] (pwd) {password\_hash};
+
+  \node[relacion, right=2.1cm of usr] (crear) {crear};
+
+  \node[entidad, right=2.1cm of crear] (not) {NOTICIA};
+  \node[atributo clave, above=1.0cm of not] (num) {numero};
+  \node[atributo, above right=0.8cm and 0.8cm of not] (tit) {titulo};
+  \node[atributo, right=1.5cm of not] (txt) {texto};
+  \node[atributo, below right=0.8cm and 0.8cm of not] (fcrea) {fecha\_creacion\_mod};
+
+  \node[relacion, below=1.8cm of not] (adj) {adjuntar};
+  \node[entidad, below=1.8cm of adj] (fic) {FICHERO};
+  \node[atributo clave, left=1.4cm of fic] (idfic) {id\_fichero};
+  \node[atributo, right=1.4cm of fic] (nomfic) {nombre};
+
+  \draw[linea er] (usr) -- (uid);
+  \draw[linea er] (usr) -- (alias);
+  \draw[linea er] (usr) -- (correo);
+  \draw[linea er] (usr) -- (falta);
+  \draw[linea er] (usr) -- (tipo);
+  \draw[linea er] (usr) -- (pwd);
+
+  \draw[linea er] (usr) -- node[cardinalidad, above] {[0,N]} (crear);
+  \draw[linea er] (crear) -- node[cardinalidad, above] {[1,1]} (not);
+
+  \draw[linea er] (not) -- (num);
+  \draw[linea er] (not) -- (tit);
+  \draw[linea er] (not) -- (txt);
+  \draw[linea er] (not) -- (fcrea);
+
+  \draw[linea er] (not) -- node[cardinalidad, right] {[0,N]} (adj);
+  \draw[linea er] (adj) -- node[cardinalidad, right] {[0,N]} (fic);
+  \draw[linea er] (fic) -- (idfic);
+  \draw[linea er] (fic) -- (nomfic);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R del Gestor de Noticias.}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables (RNR)}
+\begin{enumerate}
+  \item \attr{titulo} y \attr{texto} son únicos en \ent{NOTICIA}; \attr{correo} es único en \ent{USUARIO}.
+  \item Tras el alta, el único atributo modificable de \ent{USUARIO} es \attr{alias} (ni \attr{userid}, ni \attr{correo}, ni \attr{fecha\_alta}, ni \attr{tipo\_usuario}).
+  \item Solo el usuario vinculado mediante \rel{crear} a una noticia puede modificarla o borrarla.
+  \item Control de acceso: los datos personales de \ent{USUARIO} solo son accesibles al propio usuario autenticado y al administrador; la contraseña se almacena mediante función resumen (\textit{hash} con sal).
+\end{enumerate}
+
+\subsubsection*{5. Transacciones relevantes y validación del esquema}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X l @{}}
+\toprule
+\textbf{ID} & \textbf{Transacción} & \textbf{Elementos del esquema implicados} & \textbf{Validación} \\
+\midrule
+T1 & Alta de usuario & \ent{USUARIO} (\attr{userid}, \attr{alias}, \attr{correo}, \attr{fecha\_alta}, \attr{tipo\_usuario}, \attr{password\_hash}). & Cubierta \\
+T2 & Modificación de alias & Actualización de \attr{alias} en \ent{USUARIO} dado \attr{userid}. & Cubierta \\
+T3 & Consulta datos personales & Lectura sobre \ent{USUARIO} restringida a propio usuario o administrador. & Cubierta \\
+T4 & Cancelación de datos & Supresión/anonimización en \ent{USUARIO} manteniendo noticias bajo obligación legal. & Cubierta \\
+T5 & Publicación de noticia & Inserción en \ent{NOTICIA}, vínculo \rel{crear} con \ent{USUARIO} y opcionalmente \rel{adjuntar} con \ent{FICHERO}. & Cubierta \\
+T6 & Edición/borrado noticia & Verificación de autoría en \rel{crear}, actualización de \attr{texto}/\attr{titulo} y \attr{fecha\_creacion\_mod}, o borrado en \ent{NOTICIA} y \rel{adjuntar}. & Cubierta \\
+T7 & Consulta de noticias & Lectura de \ent{NOTICIA}, su creador (\rel{crear}--\ent{USUARIO}) y sus adjuntos (\rel{adjuntar}--\ent{FICHERO}). & Cubierta \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Validación del esquema E/R frente a las transacciones del Gestor de Noticias.}
+\end{center}
+\end{solucion}
+
+\section{ONG «Solidaridad» (\texttt{ej-apoyo-ER-3.pdf})}
+
+\begin{enunciado}[ej-apoyo-ER-3.pdf — Problema 1 (febrero de 2008)]
+La ONG ``Solidaridad'' acomete acciones humanitarias en todo el mundo, atendiendo a zonas donde se requiere su apoyo por diversas razones (zonas de catástrofes, guerras, etc.). Cada acción está definida por una denominación y un código. Las acciones pueden tener campañas definidas por un intervalo de tiempo (fecha de inicio de la acción, fecha de fin) para su realización.
+
+A las campañas se les asocian diversos recursos, necesarios para la labor humanitaria; estos recursos pueden ser aportaciones económicas (dinero expresado en euros) o distintos tipos de medios materiales (vehículos, material sanitario, medicamentos, alimentos no perecederos, etc.) que tienen una valoración económica definida o, por último, también pueden ser aportaciones de medios materiales que no tienen una valoración económica (ropa usada, calzado, juguetes, etc.) pero de los que interesa saber la cantidad utilizada expresada en kilos (por ejemplo, para llevar a cabo una determinada campaña se necesitan 30.000\texteuro; dos vehículos todoterreno, valorados en 24.000\texteuro{} cada uno; alimentos no perecederos valorados en 3.000\texteuro{} y 150 kg de ropa usada). Debe tenerse en cuenta que todos estos tipos de aportaciones están tipificados (tienen un código único de tipo de aportación y una descripción) y que se puede añadir en cualquier momento un nuevo tipo de aportación sin valoración económica. El objetivo es que en cualquier momento se sepa con exactitud qué recursos de los tres tipos posibles se han asignado a una determinada campaña.
+
+Para cada campaña se determina un presupuesto. Este presupuesto debe cubrirse con donaciones de instituciones, personas nominales o personas anónimas. Hay que registrar el tipo de donación y cuantificación de la misma por cada donante.
+
+Por último, ``Solidaridad'' cuenta con una organización de voluntarios, que pueden pertenecer o no a la ONG, y cubren puestos que se adscriben a las acciones. Debe recogerse el intervalo de tiempo que dura dicha asignación. Cada acción tiene una persona responsable de la misma, que tiene que ser de la ONG.
+
+Se pide construir un esquema Entidad-Relación con esta información, indicando claramente las suposiciones que se realicen.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Suposiciones y decisiones de diseño}
+\begin{pauta}[Aplicación de pautas de modelado]
+\begin{itemize}
+  \item \textbf{Omisión de la ONG (\texttt{pautasER.pdf} j):} No se modela una entidad \ent{ONG\_SOLIDARIDAD}, ya que sería una entidad \emph{singleton} para la propia organización que administra la base de datos.
+  \item \textbf{Campañas como entidad débil:} Cada \ent{CAMPAÑA} pertenece a una única \ent{ACCIÓN} y viene definida por su intervalo temporal $(\attr{fecha\_inicio}, \attr{fecha\_fin})$ y su \attr{presupuesto}. Se modela como entidad débil identificada por (\ent{ACCIÓN}, \attr{fecha\_inicio}), suponiendo que una misma acción no inicia dos campañas en exactamente la misma fecha.
+  \item \textbf{Jerarquía de \ent{TIPO\_APORTACIÓN}:} Todos los recursos están tipificados (\pk{cod\_tipo}, \attr{descripcion}). Se especializa mediante jerarquía Total y Disjunta (\texttt{T,D}) en \ent{APORT\_ECONÓMICA} (euros), \ent{MATERIAL\_VALORADO} (con atributo \attr{valoracion\_unitaria}) y \ent{MATERIAL\_NO\_VALORADO} (cuantificado en kg). Al ser ocurrencias de \ent{MATERIAL\_NO\_VALORADO}, pueden añadirse nuevos tipos sin valoración en cualquier momento sin modificar el esquema.
+  \item \textbf{Reificación de \ent{DONACIÓN} y \ent{ASIGNACIÓN\_PUESTO} (\texttt{pautasER.pdf} k):} Un mismo donante puede efectuar varias donaciones a una misma campaña y un voluntario puede cubrir un mismo puesto en períodos distintos. Para evitar relaciones múltiples se reifican \ent{DONACIÓN} (con \pk{id\_donacion}, \attr{fecha}, \attr{cuantificacion}) y \ent{ASIGNACIÓN} (con \pk{id\_asignacion} o débil por \attr{fecha\_inicio}, más \attr{fecha\_fin}).
+  \item \textbf{Jerarquía de \ent{DONANTE} y \ent{VOLUNTARIO}:} \ent{DONANTE} se especializa (\texttt{T,D}) en \ent{INSTITUCIÓN}, \ent{PERSONA\_NOMINAL} y \ent{PERSONA\_ANÓNIMA} (registro anónimo sin datos identificativos personales). \ent{VOLUNTARIO} se especializa (\texttt{T,D}) en \ent{VOLUNTARIO\_ONG} y \ent{VOLUNTARIO\_EXTERNO}, lo que permite restringir estructuralmente que la relación \rel{dirigir} (responsable de acción) vincule exclusivamente a un \ent{VOLUNTARIO\_ONG}.
+\end{itemize}
+\end{pauta}
+
+\subsubsection*{2. Entidades, relaciones y cardinalidades}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Entidad / Relación} & \textbf{Clave / Tipo} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{ACCIÓN} & \pk{cod\_accion} & \attr{denominacion}, \attr{zona}, \attr{razon}. \\
+\ent{CAMPAÑA} (débil) & \pk{cod\_accion}, \pk{fecha\_inicio} & \attr{fecha\_fin}, \attr{presupuesto}. Depende de \ent{ACCIÓN} ($[1,1]$ campaña -- $[0,N]$ acción). \\
+\ent{TIPO\_APORTACIÓN} & \pk{cod\_tipo} & \attr{descripcion}. Jerarquía \texttt{T,D} en \ent{APORT\_ECONÓMICA}, \ent{MATERIAL\_VALORADO} (\attr{valoracion\_euros}) y \ent{MATERIAL\_NO\_VALORADO}. \\
+\rel{asignar\_recurso} & Relación $N:M$ & \ent{CAMPAÑA} $[0,N]$ -- \ent{TIPO\_APORTACIÓN} $[0,N]$; atributos: \attr{cantidad} (euros, unidades o kilos) y \attr{valor\_total\_estimado}. \\
+\ent{DONANTE} & \pk{id\_donante} & Jerarquía \texttt{T,D}: \ent{INSTITUCIÓN} (\attr{CIF}, \attr{nombre}), \ent{PERSONA\_NOMINAL} (\attr{DNI}, \attr{nombre}), \ent{PERSONA\_ANÓNIMA}. \\
+\ent{DONACIÓN} & \pk{id\_donacion} & \attr{fecha}, \attr{cuantificacion}. Relaciones $[1,1]$ hacia \ent{CAMPAÑA} ($[0,N]$), \ent{DONANTE} ($[1,N]$) y \ent{TIPO\_APORTACIÓN} ($[0,N]$). \\
+\ent{PUESTO} & \pk{id\_puesto} & \attr{nombre\_puesto}, \attr{descripcion}. Adscrito ($[1,1]$) a \ent{ACCIÓN} ($[1,N]$). \\
+\ent{VOLUNTARIO} & \pk{id\_voluntario} & \attr{DNI}, \attr{nombre}, \attr{telefono}. Jerarquía \texttt{T,D} en \ent{VOLUNTARIO\_ONG} y \ent{VOLUNTARIO\_EXTERNO}. \\
+\rel{responsable} & Relación $1:N$ & \ent{ACCIÓN} $[1,1]$ -- \ent{VOLUNTARIO\_ONG} $[0,N]$. \\
+\ent{ASIGNACIÓN} & \pk{id\_asignacion} & \attr{fecha\_inicio}, \attr{fecha\_fin}. Vincula $[1,1]$ a \ent{VOLUNTARIO} ($[0,N]$) y $[1,1]$ a \ent{PUESTO} ($[0,N]$). \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Especificación del esquema E/R de la ONG «Solidaridad».}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.35cm and 1.75cm]
+  % Fila superior: Acción, Responsable, Voluntario
+  \node[entidad] (acc) {ACCIÓN};
+  \node[atributo clave, above left=0.6cm and 0.5cm of acc] (cacc) {cod\_accion};
+  \node[atributo, above=0.8cm of acc] (den) {denominacion};
+
+  \node[relacion, right=2.0cm of acc] (resp) {responsable};
+  \node[entidad, right=2.0cm of resp] (vong) {VOLUNTARIO\_ONG};
+  \node[entidad, right=1.8cm of vong] (vext) {VOLUNTARIO\_EXTERNO};
+  \node[jerarquia, above right=0.9cm and 0.4cm of vong] (jvol) {T,D};
+  \node[entidad, above=0.8cm of jvol] (vol) {VOLUNTARIO};
+  \node[atributo clave, right=1.1cm of vol] (idvol) {id\_voluntario};
+
+  % Puestos y asignaciones a la derecha
+  \node[relacion, below=1.4cm of acc] (ads) {adscribir};
+  \node[entidad, right=2.0cm of ads] (pue) {PUESTO};
+  \node[atributo clave, below left=0.55cm and 0.3cm of pue] (idpue) {id\_puesto};
+  \node[entidad, right=2.2cm of pue] (asig) {ASIGNACIÓN};
+  \node[atributo, below=0.8cm of asig] (fasig) {f\_ini, f\_fin};
+
+  % Campaña a la izquierda/abajo de Acción
+  \node[relacion debil, left=1.8cm of acc] (ten) {tener};
+  \node[entidad debil, below=1.4cm of ten] (cam) {CAMPAÑA};
+  \node[atributo clave, left=1.1cm of cam] (fini) {fecha\_inicio};
+  \node[atributo, above left=0.55cm and 0.6cm of cam] (pres) {presupuesto};
+
+  % Recursos asignados abajo izquierda
+  \node[relacion, below=1.4cm of cam] (asrec) {asignar\_rec};
+  \node[atributo, left=1.1cm of asrec] (cant) {cantidad};
+  \node[entidad, below=1.4cm of asrec] (tap) {TIPO\_APORTACIÓN};
+  \node[atributo clave, left=1.1cm of tap] (ctip) {cod\_tipo};
+
+  \node[jerarquia, below=0.9cm of tap] (jtap) {T,D};
+  \node[entidad, below left=0.9cm and 1.1cm of jtap] (aec) {ECONÓMICA};
+  \node[entidad, below=0.9cm of jtap] (mval) {MAT\_VALORADO};
+  \node[entidad, below right=0.9cm and 1.1cm of jtap] (mnv) {MAT\_NO\_VAL};
+
+  % Donaciones y donantes centro-abajo
+  \node[entidad, right=2.6cm of asrec] (donac) {DONACIÓN};
+  \node[atributo clave, above=0.75cm of donac] (iddon) {id\_donacion};
+  \node[atributo, below left=0.6cm and 0.2cm of donac] (cuant) {cuantificacion};
+
+  \node[entidad, right=2.4cm of donac] (don) {DONANTE};
+  \node[jerarquia, below=0.9cm of don] (jdon) {T,D};
+  \node[entidad, below left=0.9cm and 0.9cm of jdon] (inst) {INSTITUCIÓN};
+  \node[entidad, below=0.9cm of jdon] (pnom) {P\_NOMINAL};
+  \node[entidad, below right=0.9cm and 0.9cm of jdon] (pano) {P\_ANÓNIMA};
+
+  % Conexiones
+  \draw[linea er] (acc) -- (cacc);
+  \draw[linea er] (acc) -- (den);
+  \draw[linea er] (acc) -- node[cardinalidad, above] {[1,1]} (resp);
+  \draw[linea er] (resp) -- node[cardinalidad, above] {[0,N]} (vong);
+
+  \draw[linea er] (vol) -- (idvol);
+  \draw[linea er] (vol) -- (jvol);
+  \draw[linea er] (jvol) -- (vong);
+  \draw[linea er] (jvol) -- (vext);
+
+  \draw[linea er] (acc) -- node[cardinalidad, right] {[1,N]} (ads);
+  \draw[linea er] (ads) -- node[cardinalidad, above] {[1,1]} (pue);
+  \draw[linea er] (pue) -- (idpue);
+  \draw[linea er] (pue) -- node[cardinalidad, above] {[0,N]} (asig);
+  \draw[linea er] (asig) -- node[cardinalidad, right] {[0,N]} (vol);
+  \draw[linea er] (asig) -- (fasig);
+
+  \draw[linea er] (acc) -- node[cardinalidad, above] {[0,N]} (ten);
+  \draw[linea er] (ten) -- node[cardinalidad, right] {[1,1]} (cam);
+  \draw[linea er] (cam) -- (fini);
+  \draw[linea er] (cam) -- (pres);
+
+  \draw[linea er] (cam) -- node[cardinalidad, right] {[0,N]} (asrec);
+  \draw[linea er] (asrec) -- node[cardinalidad, right] {[0,N]} (tap);
+  \draw[linea er] (asrec) -- (cant);
+  \draw[linea er] (tap) -- (ctip);
+  \draw[linea er] (tap) -- (jtap);
+  \draw[linea er] (jtap) -- (aec);
+  \draw[linea er] (jtap) -- (mval);
+  \draw[linea er] (jtap) -- (mnv);
+
+  \draw[linea er] (cam) -- node[cardinalidad, above right] {[0,N]} (donac);
+  \draw[linea er] (donac) -- node[cardinalidad, above] {[1,N]} (don);
+  \draw[linea er] (donac) -- node[cardinalidad, below right] {[0,N]} (tap);
+  \draw[linea er] (donac) -- (iddon);
+  \draw[linea er] (donac) -- (cuant);
+
+  \draw[linea er] (don) -- (jdon);
+  \draw[linea er] (jdon) -- (inst);
+  \draw[linea er] (jdon) -- (pnom);
+  \draw[linea er] (jdon) -- (pano);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R completo de la ONG «Solidaridad» (las líneas hacia \ent{DONACIÓN} indican cardinalidad $[1,1]$ en el lado de \ent{DONACIÓN} hacia \ent{CAMPAÑA}, \ent{DONANTE} y \ent{TIPO\_APORTACIÓN}; análogamente $[1,1]$ en \ent{ASIGNACIÓN} hacia \ent{PUESTO} y \ent{VOLUNTARIO}).}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item En cada \ent{CAMPAÑA} y \ent{ASIGNACIÓN}, $\attr{fecha\_inicio} \le \attr{fecha\_fin}$; además, las fechas de asignación deben quedar comprendidas dentro del periodo activo de la acción/campaña.
+  \item Un mismo voluntario no puede cubrir dos puestos distintos con intervalos temporales solapados.
+  \item La cuantificación de una donación y de una asignación de recurso debe interpretarse en euros si el tipo pertenece a \ent{APORT\_ECONÓMICA}, en unidades (con valoración unitaria) si es \ent{MATERIAL\_VALORADO}, o en kilogramos si es \ent{MATERIAL\_NO\_VALORADO}.
+\end{enumerate}
+\end{solucion}
+
+\section[Competición y sus Carreras (\texttt{ej-tema4-Modelado-CompeticionCarreras.pdf})]{Competición y sus Carreras\\{\normalsize(\texttt{ej-tema4-Modelado-CompeticionCarreras.pdf})}}
+
+\begin{enunciado}[ej-tema4-Modelado-CompeticionCarreras.pdf — Ejercicio 3]
+Se desea almacenar información sobre las carreras de una competición local, los participantes y la posición en que termina cada participante en cada carrera.
+
+Cada día se hace una carrera (no se hace más de una carrera por día) y cada carrera discurre entre un punto de origen y un punto de llegada. Se fija una hora de salida en la cual se convoca a todos los participantes, y se guarda información sobre la longitud de la carrera (en km). En esta competición todas las carreras tienen la misma dificultad y no hay paradas intermedias o puntos de control, por lo cual no es necesario guardar más información.
+
+Cuando una persona se inscribe como participante se toma nota de su nombre y apellidos, edad (año de nacimiento) y un teléfono de contacto. Además se le asigna un número de dorsal, que mantendrá durante toda la competición y que es único para cada participante. En el momento de la inscripción cada corredor indica en qué carreras va a participar, ya que no es necesario hacerlo en todas. Para cada una de ellas se almacenará el tiempo que ha tardado en completar el recorrido.
+
+Una vez haya terminado la competición se hará una serie de cálculos para obtener los ganadores de cada carrera y los de la competición. Estos últimos se calculan a partir de los de cada carrera y se considera que gana la competición quien ha ganado más carreras, independientemente de cualquier otra consideración.
+
+Dada la aceptación que tiene esta competición entre la gente, se está planteando distinguir carreras para adultos y carreras infantiles, donde únicamente participarán niños con edades inferiores a 12 años. Se regirá por las mismas normas que la competición existente y se asignarán los premios de la misma manera. En el caso de los participantes de las carreras infantiles, además de sus datos de participante, se guardará el nombre y teléfono de contacto del adulto responsable con el que se contactará en caso de cualquier percance.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado (\texttt{pautasER.pdf})}
+\begin{pauta}[Modelado de jerarquías y datos derivados]
+\begin{itemize}
+  \item \textbf{Identificador natural de \ent{CARRERA}:} Puesto que no se celebra más de una carrera por día, \attr{fecha} identifica unívocamente cada carrera. (Si en futuras ediciones coincidieran una carrera infantil y otra de adultos en el mismo día, habría que utilizar un \attr{id\_carrera} o la pareja $(\attr{fecha}, \attr{categoria})$).
+  \item \textbf{Especialización de \ent{CARRERA} y \ent{PARTICIPANTE}:} Se emplean dos jerarquías Totales y Disjuntas (\texttt{T,D}): \ent{CARRERA} en \ent{CARRERA\_ADULTOS} y \ent{CARRERA\_INFANTIL}; \ent{PARTICIPANTE} en \ent{PART\_ADULTO} ($\ge 12$ años) y \ent{PART\_INFANTIL} ($< 12$ años, con \attr{nombre\_resp} y \attr{tel\_resp}). Relacionar por separado cada subtipo (\rel{correr\_adulto} y \rel{correr\_infantil}) impone de manera estructural en el propio diagrama que los niños menores de $12$ años solo participen en carreras infantiles y los adultos en carreras de adultos.
+  \item \textbf{Atributos y relaciones derivadas (\texttt{pautasER.pdf} f, i):} La \attr{edad} se deriva de \attr{anio\_nacimiento}; la \attr{posicion} en cada carrera, los ganadores de cada carrera y el ganador absoluto de la competición se calculan mediante consultas sobre \attr{tiempo\_empleado}, por lo que no se almacenan relaciones redundantes \rel{ganar}.
+  \item \textbf{Omisión de \ent{COMPETICIÓN} (\texttt{pautasER.pdf} j):} Al tratarse de una única competición local vigente, no se modela una entidad \ent{COMPETICIÓN} \emph{singleton}.
+\end{itemize}
+\end{pauta}
+
+\subsubsection*{2. Especificación del esquema E/R}
+\begin{itemize}
+  \item \ent{CARRERA} (\pk{fecha}, \attr{origen}, \attr{llegada}, \attr{hora\_salida}, \attr{longitud\_km}). Subtipos (\texttt{T,D}): \ent{CARRERA\_ADULTOS} y \ent{CARRERA\_INFANTIL}.
+  \item \ent{PARTICIPANTE} (\pk{dorsal}, \attr{nombre}, \attr{apellidos}, \attr{anio\_nacimiento}, \attr{edad} derivado, \attr{telefono}). Subtipos (\texttt{T,D}): \ent{PART\_ADULTO} y \ent{PART\_INFANTIL} (\attr{nombre\_resp}, \attr{tel\_resp}).
+  \item \rel{correr\_adulto}: asocia \ent{PART\_ADULTO} $[1,N]$ con \ent{CARRERA\_ADULTOS} $[0,N]$; atributo: \attr{tiempo}.
+  \item \rel{correr\_infantil}: asocia \ent{PART\_INFANTIL} $[1,N]$ con \ent{CARRERA\_INFANTIL} $[0,N]$; atributo: \attr{tiempo}.
+\end{itemize}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.4cm and 2.1cm]
+  \node[entidad] (car) {CARRERA};
+  \node[atributo clave, above left=0.7cm and 0.7cm of car] (fec) {fecha};
+  \node[atributo, above=0.9cm of car] (ori) {origen};
+  \node[atributo, above right=0.7cm and 0.7cm of car] (lle) {llegada};
+  \node[atributo, left=1.4cm of car] (hsal) {hora\_salida};
+  \node[atributo, below left=0.7cm and 0.7cm of car] (lon) {longitud\_km};
+
+  \node[jerarquia, below=1.0cm of car] (jcar) {T,D};
+  \node[entidad, below left=1.0cm and 1.1cm of jcar] (ca) {CARRERA\_ADULTOS};
+  \node[entidad, below right=1.0cm and 1.1cm of jcar] (ci) {CARRERA\_INFANTIL};
+
+  \node[relacion, below=1.4cm of ca] (ra) {correr\_adulto};
+  \node[atributo, left=1.0cm of ra] (ta) {tiempo};
+  \node[relacion, below=1.4cm of ci] (ri) {correr\_infantil};
+  \node[atributo, right=1.0cm of ri] (ti) {tiempo};
+
+  \node[entidad, below=1.4cm of ra] (pa) {PART\_ADULTO};
+  \node[entidad, below=1.4cm of ri] (pi) {PART\_INFANTIL};
+  \node[atributo, right=1.2cm of pi] (nresp) {nombre\_resp};
+  \node[atributo, below right=0.7cm and 0.8cm of pi] (tresp) {tel\_resp};
+
+  \node[jerarquia, below=1.0cm of $(pa)!0.5!(pi)$] (jpar) {T,D};
+  \node[entidad, below=1.0cm of jpar] (par) {PARTICIPANTE};
+  \node[atributo clave, left=1.4cm of par] (dor) {dorsal};
+  \node[atributo, below left=0.7cm and 0.8cm of par] (nom) {nombre, apellidos};
+  \node[atributo, below=0.9cm of par] (anac) {anio\_nacimiento};
+  \node[atributo derivado, below right=0.7cm and 0.8cm of par] (edad) {edad};
+  \node[atributo, right=1.4cm of par] (tel) {telefono};
+
+  \draw[linea er] (car) -- (fec);
+  \draw[linea er] (car) -- (ori);
+  \draw[linea er] (car) -- (lle);
+  \draw[linea er] (car) -- (hsal);
+  \draw[linea er] (car) -- (lon);
+
+  \draw[linea er] (car) -- (jcar);
+  \draw[linea er] (jcar) -- (ca);
+  \draw[linea er] (jcar) -- (ci);
+
+  \draw[linea er] (ca) -- node[cardinalidad, left] {[0,N]} (ra);
+  \draw[linea er] (ra) -- node[cardinalidad, left] {[1,N]} (pa);
+  \draw[linea er] (ra) -- (ta);
+
+  \draw[linea er] (ci) -- node[cardinalidad, right] {[0,N]} (ri);
+  \draw[linea er] (ri) -- node[cardinalidad, right] {[1,N]} (pi);
+  \draw[linea er] (ri) -- (ti);
+  \draw[linea er] (pi) -- (nresp);
+  \draw[linea er] (pi) -- (tresp);
+
+  \draw[linea er] (pa) -- (jpar);
+  \draw[linea er] (pi) -- (jpar);
+  \draw[linea er] (jpar) -- (par);
+  \draw[linea er] (par) -- (dor);
+  \draw[linea er] (par) -- (nom);
+  \draw[linea er] (par) -- (anac);
+  \draw[linea er] (par) -- (edad);
+  \draw[linea er] (par) -- (tel);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de la Competición y sus Carreras.}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item Un participante pertenece a \ent{PART\_INFANTIL} si y solo si su edad en la fecha de competición es estrictamente inferior a $12$ años; en caso contrario pertenece a \ent{PART\_ADULTO}.
+  \item No se celebra más de una carrera al día (garantizado por \pk{fecha}); el ganador de cada carrera es quien obtenga el menor \attr{tiempo} positivo entre los inscritos en ella, y el ganador de cada categoría (adultos / infantil) es el participante con mayor número de carreras ganadas.
+\end{enumerate}
+\end{solucion}
+
+\section{Boletín de Modelado Conceptual (\texttt{ej-tema8-1516-ER.pdf})}
+
+\begin{nota}[Cobertura del boletín \texttt{ej-tema8-1516-ER.pdf}]
+De acuerdo con el extracto de trabajo del boletín \texttt{ej-tema8-1516-ER.pdf}, se resuelven íntegramente los $7$ ejercicios recogidos en el repositorio (números 1, 2, 3, 4, 5, 6 y 8, conservando su numeración original; los números 7, 9 y 10 no figuran en el extracto fuente). Para el Ejercicio 6 se utiliza el diagrama de la página 6 (\texttt{ej-tema8-1516-ER\_p6.png}).
+\end{nota}
+
+\subsection{Ejercicio 1: Venta por Internet}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 1]
+En una empresa de venta por internet se almacenan los datos sobre sus usuarios (compradores) y sus cestas de la compra. Cada usuario de este servicio de venta está registrado en el sistema, y aporta datos sobre el número de cuenta o de tarjeta al que se cargarán sus compras, su dirección, y DNI. Cada uno de estos usuarios tiene una ``cesta de la compra'' en la que puede ir introduciendo aquellos productos del catálogo que le interesan, indicando además cuántas unidades quiere comprar de cada uno. Cada producto que se oferta en el catálogo tiene una fotografía, descripción, precio y período de garantía.
+
+En realidad, el hecho de introducir un producto en la cesta no significa que automáticamente el usuario lo compre, sino que así podrá hacer cálculos para saber a cuánto asciende el importe total de su cesta, quitar productos de la cesta, o decidir cuáles quiere comprar y cuáles quiere dejar en la cesta para comprarlos más adelante.
+
+Cada vez que el usuario confirma la compra de un producto, su importe se carga automáticamente a la cuenta o tarjeta que ha proporcionado y se elimina de la cesta del comprador. Si esta operación tiene éxito (la empresa ha podido cobrar el producto), se hace la entrega del artículo al cliente en su domicilio. Para controlar las entregas, cada cliente firma un acuse de recibo en el momento de la entrega, y los datos sobre el repartidor y fecha en que se ha hecho la entrega se almacenan en la base de datos. Así se evitarán posibles reclamaciones indebidas por parte de clientes que afirmen no haber recibido algún producto y se controlarán las fechas de inicio (fecha de entrega) y fin de la garantía de cada artículo entregado. Cada vez que un cliente reclame una reparación o cambio se le pedirá el número de serie del artículo sobre el que reclama para comprobar su garantía.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado y suposiciones}
+\begin{itemize}
+  \item \textbf{Cesta como relación $N:M$:} Como cada usuario tiene una única cesta activa y esta no posee atributos propios más allá del vínculo con los productos y su cantidad, se modela mediante la relación \rel{en\_cesta} entre \ent{USUARIO} y \ent{PRODUCTO} con atributo \attr{cantidad}. El importe total de la cesta es derivado ($\sum \attr{cantidad} \times \attr{precio}$).
+  \item \textbf{Separación entre \ent{PRODUCTO} de catálogo y \ent{ARTÍCULO} vendido:} El catálogo describe modelos genéricos (\pk{cod\_producto}), mientras que la garantía y las reclamaciones se gestionan por unidad física individual mediante su \pk{nro\_serie}. Por ello se modela \ent{ARTÍCULO} (ejemplar concreto adquirido en una \ent{COMPRA} y entregado a domicilio por un \ent{REPARTIDOR}).
+  \item \textbf{Garantía y reclamaciones:} La fecha de inicio de garantía coincide con \attr{fecha\_entrega} y \attr{fecha\_fin\_garantia} se deriva sumando \attr{periodo\_garantia} del producto correspondiente.
+\end{itemize}
+
+\subsubsection*{2. Entidades, relaciones y cardinalidades}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Elemento} & \textbf{Identificador} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{USUARIO} & \pk{DNI} & \attr{direccion}, \attr{nro\_cuenta}, \attr{nro\_tarjeta}. \\
+\ent{PRODUCTO} & \pk{cod\_producto} & \attr{descripcion}, \attr{fotografia}, \attr{precio}, \attr{periodo\_garantia}. \\
+\rel{en\_cesta} & Relación $N:M$ & \ent{USUARIO} $[0,N]$ -- \ent{PRODUCTO} $[0,N]$; atributo \attr{cantidad}. \\
+\ent{COMPRA} & \pk{id\_compra} & \attr{fecha\_compra}, \attr{importe\_total}, \attr{estado\_cobro}. Asociada $[1,1]$ a \ent{USUARIO} ($[0,N]$). \\
+\ent{ARTÍCULO} & \pk{nro\_serie} & \attr{fecha\_entrega}, \attr{acuse\_recibo}, \attr{fecha\_fin\_garantia} (derivado). Asociado $[1,1]$ a \ent{PRODUCTO} ($[0,N]$) y $[1,1]$ a \ent{COMPRA} ($[1,N]$). \\
+\ent{REPARTIDOR} & \pk{id\_repartidor} & \attr{nombre}, \attr{telefono}. Entrega ($[0,N]$) a \ent{ARTÍCULO} ($[0,1]$ antes de entrega / $[1,1]$ al entregarse). \\
+\ent{RECLAMACIÓN} & \pk{id\_reclamacion} & \attr{fecha\_reclamacion}, \attr{tipo} (\textit{reparación}/\textit{cambio}), \attr{motivo}. Asociada $[1,1]$ a \ent{ARTÍCULO} ($[0,N]$). \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Especificación del esquema E/R de Venta por Internet.}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.4cm and 2.0cm]
+  \node[entidad] (usr) {USUARIO};
+  \node[atributo clave, above left=0.6cm and 0.6cm of usr] (dni) {DNI};
+  \node[atributo, left=1.2cm of usr] (dir) {direccion};
+  \node[atributo, above=0.8cm of usr] (pago) {nro\_cuenta / tarjeta};
+
+  \node[relacion, right=2.1cm of usr] (cesta) {en\_cesta};
+  \node[atributo, above=0.8cm of cesta] (cant) {cantidad};
+
+  \node[entidad, right=2.1cm of cesta] (prod) {PRODUCTO};
+  \node[atributo clave, above=0.8cm of prod] (codp) {cod\_producto};
+  \node[atributo, right=1.2cm of prod] (prec) {precio};
+  \node[atributo, above right=0.6cm and 0.6cm of prod] (pgar) {periodo\_garantia};
+
+  \node[relacion, below=1.4cm of usr] (real) {realizar};
+  \node[entidad, below=1.4cm of real] (comp) {COMPRA};
+  \node[atributo clave, left=1.2cm of comp] (idc) {id\_compra};
+  \node[atributo, below left=0.6cm and 0.6cm of comp] (fcomp) {fecha\_compra};
+
+  \node[relacion, right=2.0cm of comp] (incl) {constar\_de};
+  \node[entidad, right=2.0cm of incl] (art) {ARTÍCULO};
+  \node[atributo clave, above left=0.6cm and 0.4cm of art] (nser) {nro\_serie};
+  \node[atributo, below left=0.6cm and 0.5cm of art] (fent) {fecha\_entrega};
+  \node[atributo, below=0.9cm of art] (acuse) {acuse\_recibo};
+  \node[atributo derivado, below right=0.6cm and 0.6cm of art] (ffgar) {fecha\_fin\_gar};
+
+  \node[relacion, above=1.4cm of art] (serde) {ser\_de};
+  \node[relacion, right=2.0cm of art] (ent) {entregar};
+  \node[entidad, right=2.0cm of ent] (rep) {REPARTIDOR};
+  \node[atributo clave, above=0.8cm of rep] (idrep) {id\_repartidor};
+
+  \node[relacion, below=2.1cm of art] (recr) {tener\_rec};
+  \node[entidad, left=2.0cm of recr] (rec) {RECLAMACIÓN};
+  \node[atributo clave, left=1.1cm of rec] (idrec) {id\_reclamacion};
+
+  \draw[linea er] (usr) -- (dni);
+  \draw[linea er] (usr) -- (dir);
+  \draw[linea er] (usr) -- (pago);
+
+  \draw[linea er] (usr) -- node[cardinalidad, above] {[0,N]} (cesta);
+  \draw[linea er] (cesta) -- node[cardinalidad, above] {[0,N]} (prod);
+  \draw[linea er] (cesta) -- (cant);
+
+  \draw[linea er] (prod) -- (codp);
+  \draw[linea er] (prod) -- (prec);
+  \draw[linea er] (prod) -- (pgar);
+
+  \draw[linea er] (usr) -- node[cardinalidad, right] {[0,N]} (real);
+  \draw[linea er] (real) -- node[cardinalidad, right] {[1,1]} (comp);
+  \draw[linea er] (comp) -- (idc);
+  \draw[linea er] (comp) -- (fcomp);
+
+  \draw[linea er] (comp) -- node[cardinalidad, above] {[1,N]} (incl);
+  \draw[linea er] (incl) -- node[cardinalidad, above] {[1,1]} (art);
+
+  \draw[linea er] (prod) -- node[cardinalidad, right] {[0,N]} (serde);
+  \draw[linea er] (serde) -- node[cardinalidad, right] {[1,1]} (art);
+
+  \draw[linea er] (art) -- (nser);
+  \draw[linea er] (art) -- (fent);
+  \draw[linea er] (art) -- (acuse);
+  \draw[linea er] (art) -- (ffgar);
+
+  \draw[linea er] (art) -- node[cardinalidad, above] {[0,1]} (ent);
+  \draw[linea er] (ent) -- node[cardinalidad, above] {[0,N]} (rep);
+  \draw[linea er] (rep) -- (idrep);
+
+  \draw[linea er] (art) -- node[cardinalidad, right] {[0,N]} (recr);
+  \draw[linea er] (recr) -- node[cardinalidad, above] {[1,1]} (rec);
+  \draw[linea er] (rec) -- (idrec);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de Venta por Internet.}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item Todo usuario debe aportar al menos uno de los dos medios de pago (\attr{nro\_cuenta} o \attr{nro\_tarjeta}).
+  \item Solo se generan ejemplares \ent{ARTÍCULO} y se efectúa la entrega si el cobro de la \ent{COMPRA} ha resultado exitoso.
+  \item La reclamación solo puede proceder en garantía si consta \attr{acuse\_recibo} firmado y $\attr{fecha\_reclamacion} \le \attr{fecha\_entrega} + \attr{periodo\_garantia}$.
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 2: Autobuses Escolares}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 2]
+La Consejería de Educación desea ofrecer a sus alumnos un servicio de autobuses para trasladarlos desde el pueblo donde residen a su centro de estudios, teniendo en cuenta que será la propia Consejería la encargada de efectuar la contratación del transporte y que la gestión recaerá en cada centro de estudios que oferte el servicio. Se pide construir un esquema E/R que debe recoger la siguiente información, indicando claramente todas las suposiciones que se realicen:
+\begin{itemize}
+  \item Para cada centro de estudios que ofrece este servicio hay que guardar el código que lo identifica, su nombre, su dirección y cuáles son los autobuses que la Consejería ha contratado para dar servicio en ese centro.
+  \item Para cada alumno que usa el servicio de autobuses se almacena su DNI, su nombre, el identificador del curso en el que está matriculado, el pueblo donde reside (único) y el centro (único) en el que está matriculado. Además, hay que conocer, para cada alumno, en qué autobús va a viajar y en qué fecha realizó la solicitud de transporte.
+  \item Para cada autobús contratado se dispondrá de su matrícula, número de asientos, nombre de la compañía propietaria del vehículo (hay autobuses que son de particulares) y las paradas (lugar y hora) que realiza para recoger y dejar a los alumnos que lo utilizan. Además, como cada centro dispone de autobuses de forma exclusiva (un mismo centro puede contratar varios autobuses), para cada autobús se dispondrá del centro (único) que lo utiliza.
+  \item De cada pueblo incluido en el servicio de autobuses se tiene su código identificativo, nombre, provincia y las paradas que realizan los diferentes autobuses en el mismo (puede haber más de una). Por cada parada del pueblo se necesita conocer la calle en la que está situada, teniendo en cuenta que una misma parada puede ser utilizada por más de un autobús y que distintos pueblos pueden tener calles con el mismo nombre.
+\end{itemize}
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Suposiciones y decisiones de diseño}
+\begin{itemize}
+  \item \textbf{Omisión de la Consejería (\texttt{pautasER.pdf} j):} No se modela \ent{CONSEJERÍA} por ser la única entidad administrativa propietaria del sistema.
+  \item \textbf{Paradas por pueblo:} Como distintos pueblos pueden tener calles con el mismo nombre y un mismo pueblo puede tener varias paradas (incluso en la misma calle), \ent{PARADA} se modela como entidad débil de \ent{PUEBLO} con identificador parcial \attr{nro\_parada} (o fuerte con \pk{id\_parada}) y atributo \attr{calle}.
+  \item \textbf{Horarios de parada por autobús:} Una parada puede ser utilizada por varios autobuses, y cada autobús realiza varias paradas a distintas horas. Suponiendo que un autobús no pasa dos veces por la misma parada (o diferenciando la hora de recogida/ida en atributo \attr{hora}, y si pasara en ida y vuelta se reificaría \ent{HORARIO\_PARADA} por ser relación múltiple), se modela inicialmente la relación $N:M$ \rel{parar} con atributo \attr{hora} (anotando la reificación si hay ida y vuelta en la misma parada).
+  \item \textbf{Curso del alumno:} Si solo interesa el identificador del curso en el que está matriculado y no atributos propios de curso, \attr{id\_curso} se modela como atributo de \ent{ALUMNO} (\texttt{pautasER.pdf} a).
+\end{itemize}
+
+\subsubsection*{2. Entidades, relaciones y cardinalidades}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Elemento} & \textbf{Identificador} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{CENTRO} & \pk{cod\_centro} & \attr{nombre}, \attr{direccion}. \\
+\ent{AUTOBÚS} & \pk{matricula} & \attr{nro\_asientos}, \attr{propietario} (nombre de compañía o particular). \\
+\ent{ALUMNO} & \pk{DNI} & \attr{nombre}, \attr{id\_curso}. \\
+\ent{PUEBLO} & \pk{cod\_pueblo} & \attr{nombre}, \attr{provincia}. \\
+\ent{PARADA} (débil) & \pk{cod\_pueblo}, \pk{nro\_parada} & \attr{calle}. Depende de \ent{PUEBLO} ($[1,1]$ parada -- $[1,N]$ pueblo). \\
+\rel{contratar} & Relación $1:N$ & \ent{CENTRO} $[1,N]$ -- \ent{AUTOBÚS} $[1,1]$ (exclusividad por centro). \\
+\rel{matricular} & Relación $1:N$ & \ent{CENTRO} $[1,N]$ -- \ent{ALUMNO} $[1,1]$. \\
+\rel{residir} & Relación $1:N$ & \ent{PUEBLO} $[0,N]$ -- \ent{ALUMNO} $[1,1]$. \\
+\rel{viajar} & Relación $1:N$ & \ent{AUTOBÚS} $[0,N]$ -- \ent{ALUMNO} $[1,1]$; atributo \attr{fecha\_solicitud}. \\
+\rel{parar} & Relación $N:M$ & \ent{AUTOBÚS} $[1,N]$ -- \ent{PARADA} $[1,N]$; atributo \attr{hora} (o entidad \ent{PASO\_PARADA} si hay ida y vuelta en la misma parada). \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Elementos del esquema E/R de Autobuses Escolares.}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.4cm and 2.1cm]
+  \node[entidad] (cen) {CENTRO};
+  \node[atributo clave, above left=0.6cm and 0.6cm of cen] (ccen) {cod\_centro};
+  \node[atributo, above=0.8cm of cen] (ncen) {nombre, direccion};
+
+  \node[relacion, right=2.1cm of cen] (mat) {matricular};
+  \node[entidad, right=2.1cm of mat] (alu) {ALUMNO};
+  \node[atributo clave, above=0.8cm of alu] (dni) {DNI};
+  \node[atributo, right=1.3cm of alu] (nomalu) {nombre, id\_curso};
+
+  \node[relacion, below=1.6cm of cen] (con) {contratar};
+  \node[entidad, below=1.6cm of con] (bus) {AUTOBÚS};
+  \node[atributo clave, left=1.3cm of bus] (matr) {matricula};
+  \node[atributo, below left=0.7cm and 0.5cm of bus] (asie) {nro\_asientos, propietario};
+
+  \node[relacion, right=2.1cm of bus] (via) {viajar};
+  \node[atributo, above=0.8cm of via] (fsol) {fecha\_solicitud};
+
+  \node[relacion, right=2.2cm of via] (res) {residir};
+  \node[entidad, right=2.0cm of res] (pue) {PUEBLO};
+  \node[atributo clave, right=1.2cm of pue] (cpue) {cod\_pueblo};
+  \node[atributo, above right=0.6cm and 0.6cm of pue] (npue) {nombre, provincia};
+
+  \node[relacion, below=1.6cm of bus] (parar) {parar};
+  \node[atributo, left=1.1cm of parar] (hora) {hora};
+  \node[entidad debil, below=1.6cm of res] (par) {PARADA};
+  \node[atributo clave, below=0.8cm of par] (npar) {nro\_parada};
+  \node[atributo, below right=0.6cm and 0.6cm of par] (calle) {calle};
+  \node[relacion debil, below=1.6cm of pue] (ubic) {estar\_en};
+
+  \draw[linea er] (cen) -- (ccen);
+  \draw[linea er] (cen) -- (ncen);
+
+  \draw[linea er] (cen) -- node[cardinalidad, above] {[1,N]} (mat);
+  \draw[linea er] (mat) -- node[cardinalidad, above] {[1,1]} (alu);
+  \draw[linea er] (alu) -- (dni);
+  \draw[linea er] (alu) -- (nomalu);
+
+  \draw[linea er] (cen) -- node[cardinalidad, right] {[1,N]} (con);
+  \draw[linea er] (con) -- node[cardinalidad, right] {[1,1]} (bus);
+  \draw[linea er] (bus) -- (matr);
+  \draw[linea er] (bus) -- (asie);
+
+  \draw[linea er] (alu) |- node[cardinalidad, near end, above] {[1,1]} (via);
+  \draw[linea er] (via) -- node[cardinalidad, above] {[0,N]} (bus);
+  \draw[linea er] (via) -- (fsol);
+
+  \draw[linea er] (alu) -| node[cardinalidad, near start, above] {[1,1]} (res);
+  \draw[linea er] (res) -- node[cardinalidad, above] {[0,N]} (pue);
+  \draw[linea er] (pue) -- (cpue);
+  \draw[linea er] (pue) -- (npue);
+
+  \draw[linea er] (bus) -- node[cardinalidad, right] {[1,N]} (parar);
+  \draw[linea er] (parar) -- node[cardinalidad, above] {[1,N]} (par);
+  \draw[linea er] (parar) -- (hora);
+  \draw[linea er] (par) -- (npar);
+  \draw[linea er] (par) -- (calle);
+
+  \draw[linea er] (pue) -- node[cardinalidad, right] {[1,N]} (ubic);
+  \draw[linea er] (ubic) -- node[cardinalidad, above] {[1,1]} (par);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de Autobuses Escolares.}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item \textbf{Coherencia centro--autobús:} El autobús asignado a un alumno en \rel{viajar} debe estar contratado por el mismo centro en el que el alumno está matriculado.
+  \item \textbf{Coherencia pueblo--parada:} El autobús asignado a un alumno debe realizar al menos una parada en el pueblo donde reside dicho alumno.
+  \item \textbf{Capacidad del vehículo:} El número de alumnos que viajan en un autobús no puede superar su \attr{nro\_asientos}.
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 3: Teatro y Compañías}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 3]
+Se pretende mantener información sobre compañías de teatro y las representaciones que hacen en sus giras. Todos los actores y componentes de las compañías están identificados por un número que les asigna la Asociación de Actores y Directores de Teatro. La asociación guarda para cada uno de ellos además su DNI, nombre, dirección, fecha de nacimiento, teléfono de contacto y dirección de correo electrónico.
+
+En realidad la asociación, que nació como una agrupación de actores, agrupa actualmente también a más tipos de profesionales relacionados con el teatro. Hay socios que son directores, escritores dramáticos, tramoyistas, figurinistas, etc.
+
+En la asociación se guarda información sobre las compañías y sus componentes, así como sobre las giras que hace: obra que representa, director, actores y otros profesionales que han participado, y fechas de las giras. No necesariamente todos los profesionales que participan en una gira son miembros de la compañía. Hay que tener en cuenta que para los actores se guarda la información sobre el personaje que ha representado en cada gira, puesto que el mismo actor podría participar en otras giras de la misma obra caracterizando otro personaje. Sin embargo, el escritor dramático de una obra es aquel que la escribió inicialmente.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado y suposiciones}
+\begin{itemize}
+  \item \textbf{Unificación en \ent{PROFESIONAL}:} Todos los asociados (actores, directores, dramaturgos, tramoyistas, figurinistas\dots) comparten el mismo identificador \pk{nro\_asociado} y datos personales (\attr{DNI} único, \attr{nombre}, \attr{direccion}, \attr{fecha\_nacimiento}, \attr{telefono}, \attr{email}). Dado que un mismo profesional puede desempeñar funciones distintas según la obra o gira (actor en una, director en otra), se evita una jerarquía rígida y se modela el atributo multivaluado \attr{profesion\_especialidad} junto con el papel concreto en cada gira.
+  \item \textbf{Giras e interpretaciones:} Cada \ent{GIRA} pertenece a una única \ent{COMPAÑÍA}, representa una \ent{OBRA} y abarca un período (\attr{fecha\_inicio}, \attr{fecha\_fin}, o fechas concretas de función). Dado que en una misma gira un actor podría interpretar más de un personaje, se modela la entidad \ent{INTERPRETACIÓN} (o relación ternaria con \ent{PERSONAJE} dependiente de \ent{OBRA}) para evitar relaciones múltiples. Los demás técnicos/participantes (tramoyistas, figurinistas, etc.) se vinculan mediante \rel{colaborar} con atributo \attr{rol}, y el director mediante \rel{dirigir}.
+  \item \textbf{Autoría inicial de la obra:} El escritor dramático se relaciona directamente con \ent{OBRA} mediante \rel{escribir} (independiente de quién participe en cada gira).
+\end{itemize}
+
+\subsubsection*{2. Especificación del esquema E/R}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Elemento} & \textbf{Identificador} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{PROFESIONAL} & \pk{nro\_asociado} & \attr{DNI} (único), \attr{nombre}, \attr{direccion}, \attr{fecha\_nacimiento}, \attr{telefono}, \attr{email}, \attr{especialidad} (multivaluado). \\
+\ent{COMPAÑÍA} & \pk{id\_compania} & \attr{nombre\_compania} (único), \attr{ciudad\_sede}. \\
+\ent{OBRA} & \pk{id\_obra} & \attr{titulo}, \attr{genero}, \attr{anio\_estreno}. \\
+\ent{GIRA} & \pk{id\_gira} & \attr{nombre\_gira}, \attr{fecha\_inicio}, \attr{fecha\_fin}. \\
+\rel{pertenecer} & Relación $N:M$ & \ent{PROFESIONAL} $[0,N]$ -- \ent{COMPAÑÍA} $[1,N]$ (miembros estables de la compañía). \\
+\rel{escribir} & Relación $N:M$ & \ent{PROFESIONAL} $[0,N]$ -- \ent{OBRA} $[1,N]$ (escritor/es dramáticos iniciales). \\
+\rel{realizar} & Relación $1:N$ & \ent{COMPAÑÍA} $[0,N]$ -- \ent{GIRA} $[1,1]$. \\
+\rel{representar} & Relación $1:N$ & \ent{OBRA} $[0,N]$ -- \ent{GIRA} $[1,1]$. \\
+\rel{dirigir} & Relación $1:N$ & \ent{PROFESIONAL} $[0,N]$ -- \ent{GIRA} $[1,1]$ (director de la gira). \\
+\rel{colaborar} & Relación $N:M$ & \ent{PROFESIONAL} $[0,N]$ -- \ent{GIRA} $[0,N]$; atributo \attr{funcion} (tramoyista, figurinista\dots). \\
+\ent{INTERPRETACIÓN} & \pk{id\_interp} & Atributo \attr{personaje}. Vinculada $[1,1]$ a \ent{GIRA} ($[1,N]$) y $[1,1]$ a \ent{PROFESIONAL} ($[0,N]$). \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Elementos del esquema E/R de Teatro y Compañías.}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.4cm and 2.0cm]
+  \node[entidad] (comp) {COMPAÑÍA};
+  \node[atributo clave, left=1.2cm of comp] (idc) {id\_compania};
+  \node[atributo, above=0.8cm of comp] (nomc) {nombre\_compania};
+
+  \node[relacion, right=2.1cm of comp] (pert) {pertenecer};
+  \node[entidad, right=2.2cm of pert] (prof) {PROFESIONAL};
+  \node[atributo clave, above left=0.7cm and 0.5cm of prof] (nra) {nro\_asociado};
+  \node[atributo, above right=0.7cm and 0.5cm of prof] (dni) {DNI, nombre\dots};
+  \node[atributo multivaluado, right=1.3cm of prof] (esp) {especialidad};
+
+  \node[relacion, below=1.5cm of comp] (real) {realizar};
+  \node[entidad, below=1.5cm of real] (gira) {GIRA};
+  \node[atributo clave, left=1.2cm of gira] (idg) {id\_gira};
+  \node[atributo, below left=0.7cm and 0.6cm of gira] (feg) {f\_inicio, f\_fin};
+
+  \node[relacion, below=1.5cm of gira] (repr) {representar};
+  \node[entidad, below=1.5cm of repr] (obra) {OBRA};
+  \node[atributo clave, left=1.2cm of obra] (ido) {id\_obra};
+  \node[atributo, below=0.8cm of obra] (tit) {titulo};
+
+  \node[relacion, right=2.4cm of obra] (esc) {escribir};
+
+  \node[relacion, right=2.2cm of gira] (dir) {dirigir};
+  \node[relacion, above right=0.9cm and 1.8cm of gira] (col) {colaborar};
+  \node[atributo, above=0.7cm of col] (fun) {funcion};
+  \node[entidad, below right=0.9cm and 1.8cm of gira] (intp) {INTERPRETACIÓN};
+  \node[atributo, below=0.8cm of intp] (per) {personaje};
+
+  \draw[linea er] (comp) -- (idc);
+  \draw[linea er] (comp) -- (nomc);
+  \draw[linea er] (comp) -- node[cardinalidad, above] {[1,N]} (pert);
+  \draw[linea er] (pert) -- node[cardinalidad, above] {[0,N]} (prof);
+  \draw[linea er] (prof) -- (nra);
+  \draw[linea er] (prof) -- (dni);
+  \draw[linea er] (prof) -- (esp);
+
+  \draw[linea er] (comp) -- node[cardinalidad, right] {[0,N]} (real);
+  \draw[linea er] (real) -- node[cardinalidad, right] {[1,1]} (gira);
+  \draw[linea er] (gira) -- (idg);
+  \draw[linea er] (gira) -- (feg);
+
+  \draw[linea er] (gira) -- node[cardinalidad, right] {[1,1]} (repr);
+  \draw[linea er] (repr) -- node[cardinalidad, right] {[0,N]} (obra);
+  \draw[linea er] (obra) -- (ido);
+  \draw[linea er] (obra) -- (tit);
+
+  \draw[linea er] (obra) -- node[cardinalidad, above] {[1,N]} (esc);
+  \draw[linea er] (esc) -| node[cardinalidad, near end, right] {[0,N]} (prof);
+
+  \draw[linea er] (gira) -- node[cardinalidad, above] {[1,1]} (dir);
+  \draw[linea er] (dir) -- node[cardinalidad, above left] {[0,N]} (prof);
+
+  \draw[linea er] (gira) -- node[cardinalidad, above left] {[0,N]} (col);
+  \draw[linea er] (col) -- node[cardinalidad, below right] {[0,N]} (prof);
+  \draw[linea er] (col) -- (fun);
+
+  \draw[linea er] (gira) -- node[cardinalidad, below left] {[1,N]} (intp);
+  \draw[linea er] (intp) -| node[cardinalidad, near end, right] {[0,N]} (prof);
+  \draw[linea er] (intp) -- (per);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de Teatro y Compañías.}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item No es obligatorio que los profesionales participantes en \rel{dirigir}, \rel{colaborar} o \ent{INTERPRETACIÓN} pertenezcan a la compañía que organiza la gira.
+  \item La fecha de inicio debe ser menor o igual que la fecha de fin en toda \ent{GIRA}, y una misma compañía no debe tener dos giras incompatibles en fechas si comparte reparto.
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 4: Obras en un Ayuntamiento}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 4]
+Un ayuntamiento desea mantener registro de las obras que licita, las ofertas que recibe para ejecutarlas, las empresas adjudicatarias, desarrollo de la obra y reclamaciones posteriores.
+
+A cada obra se le asigna un número que sirve para identificarla. Para cada una de ellas se guarda información sobre sus características, su ubicación, y el tiempo que el ayuntamiento estima durará su ejecución.
+
+Cada obra pasa por varios estados. En primer lugar, el ayuntamiento licita la obra, y publica las características antes mencionadas. A partir de este momento las empresas pueden hacer ofertas, en las que habrá de constar el presupuesto con el que la empresa oferta la realización de dicha obra y sus características técnicas. Una misma empresa puede hacer varias ofertas sobre la misma obra. Cada una de ellas se tratará de manera independiente. Cada oferta se refiere exclusivamente a una obra.
+
+Una vez se elige una oferta para realizar la obra, se hace constar la fecha de adjudicación, puesto que este dato se usará posteriormente para calcular los retrasos en la ejecución de la empresa.
+
+Puede ocurrir que, una vez se adjudicó la obra, se hagan modificaciones al proyecto que ganó el concurso, que pueden afectar tanto a su presupuesto como a sus características técnicas. Cada vez que ocurre una modificación de este tipo, el ayuntamiento guarda esta información, a fin de poder consultar cuántas modificaciones sufrió el proyecto inicial y en qué consistió cada una de ellas. Es interesante destacar que estas modificaciones sólo pueden ocurrir cuando la obra ya ha sido adjudicada (esto es, las modificaciones que la empresa haya hecho a sus propios borradores antes de presentar la oferta definitiva al concurso de adjudicación de la obra no interesan al ayuntamiento).
+
+También hay interés en saber, para cada obra finalizada, cuál ha sido el presupuesto final (es decir, el coste final para el ayuntamiento) y las reclamaciones que sobre ella se van recibiendo con el tiempo. Conviene aclarar que únicamente se reciben reclamaciones que se refieren a obras finalizadas. Las responsables de resolver estas reclamaciones son las empresas que ejecutaron la obra, y se quiere controlar si la empresa ha resuelto o no el problema que motivó la reclamación. En cada reclamación recibida debe constar el reclamante, el motivo de la reclamación y la fecha en que se produjo.
+
+El ayuntamiento quiere utilizar todos estos datos (reclamaciones, retrasos y reajustes de presupuesto) para conocer cuáles son las mejores empresas. Se debe tener en cuenta que toda la información relacionada con una obra debe mantenerse por un período prudencial; esto incluye la información sobre todas las ofertas recibidas, su evolución histórica (fases por las que ha pasado) y las reclamaciones habidas una vez se concluyó.
+
+\textbf{Tareas y preguntas:}
+\begin{enumerate}
+  \item[\textbf{a)}] Diseñar un diagrama E/R para esta base de datos.
+  \item[\textbf{1.}] Interpretar el diagrama. Comprobar la semántica de los conceptos representados y con qué partes del enunciado se corresponden.
+  \item[\textbf{2.}] Asignar cardinalidades si aún no se ha hecho.
+  \item[\textbf{3.}] Según el enunciado: ¿cuántas veces se puede modificar un proyecto? ¿Qué tipo de proyecto se puede modificar? Responder a la misma pregunta interpretando el diagrama E/R de la figura. En caso de que las respuestas sean diferentes hacer las modificaciones oportunas al diagrama E/R para que éste modele correctamente la realidad.
+  \item[\textbf{4.}] Según el diagrama propuesto: ¿es posible saber la fecha en la que se hizo una reclamación? ¿Y la fecha en que la empresa la resolvió? Si la respuesta es ``no'' en algún caso, ¿qué modificaciones harías al diagrama para que eso fuese posible?
+  \item[\textbf{5.}] Buscar en este diagrama algún tipo de entidad cuyo identificador contenga el identificador de otro tipo de entidad. Una vez encontrado, ¿propondrías alguna modificación al diagrama? ¿Por qué?
+  \item[\textbf{Mod.}] Plantearse el diagrama resultante de hacer cada una de las modificaciones propuestas y discutir su conveniencia: \textbf{a)} Incorporar un tipo de entidad \ent{AYUNTAMIENTO}; \textbf{b)} Modelar un tipo de entidad \ent{RECLAMANTE}.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\begin{nota}[Ausencia de figura externa en el extracto]
+Las preguntas 1 a 5 del boletín hacen referencia a un diagrama de partida/revisión adjunto en las sesiones de clase (no incluido en \texttt{bloque\_T3\_T4.md}). Por ello, en el apartado \textbf{a)} se diseña el esquema E/R completo y correcto que satisface todos los requisitos del enunciado, y en las preguntas \textbf{1--5} y modificaciones \textbf{a)--b)} se responde contrastando el enunciado con el diagrama propuesto y señalando explícitamente los fallos habituales de diseño que originan dichas cuestiones.
+\end{nota}
+
+\subsubsection*{Apartado a) Diseño del diagrama E/R}
+
+\begin{itemize}
+  \item \ent{OBRA} (\pk{nro\_obra}, \attr{caracteristicas}, \attr{ubicacion}, \attr{duracion\_estimada}, \attr{estado}, \attr{fecha\_licitacion}). Se especializa en jerarquía Parcial y Disjunta (o secuencia de estados mediante subtipos acumulativos, o jerarquía \texttt{P,D} / estados: aquí \ent{OBRA\_ADJUDICADA} con \attr{fecha\_adjudicacion} y subtipo \ent{OBRA\_FINALIZADA} con \attr{fecha\_fin}, \attr{presupuesto\_final}; usando herencia anidada \ent{OBRA\_FINALIZADA} $\subset$ \ent{OBRA\_ADJUDICADA} $\subset$ \ent{OBRA}, toda obra finalizada conserva su adjudicación, modificaciones y oferta ganadora!).
+  \item \ent{EMPRESA} (\pk{CIF}, \attr{nombre}, \attr{direccion}, \attr{telefono}).
+  \item \ent{OFERTA} (\pk{id\_oferta}, \attr{presupuesto}, \attr{caract\_tecnicas}, \attr{fecha\_oferta}). Se reifica como entidad porque una empresa puede presentar varias ofertas a la misma obra (\texttt{pautasER.pdf} k). Relaciones: \rel{presentar} (\ent{EMPRESA} $[0,N]$ -- \ent{OFERTA} $[1,1]$) y \rel{recibir\_oferta} (\ent{OBRA} $[0,N]$ -- \ent{OFERTA} $[1,1]$).
+  \item \rel{adjudicar}: asocia \ent{OBRA\_ADJUDICADA} $[1,1]$ con \ent{OFERTA} $[0,1]$ (la oferta ganadora).
+  \item \ent{MODIFICACIÓN} (entidad débil de \ent{OBRA\_ADJUDICADA}, clave parcial \pk{nro\_modif}, \attr{fecha\_modif}, \attr{nuevo\_presupuesto}, \attr{nuevas\_caract\_tecnicas}, \attr{descripcion}). Solo pueden modificarse obras ya adjudicadas (incluidas las que luego finalicen, si hubo modificaciones durante su ejecución).
+  \item \ent{RECLAMACIÓN} (\pk{id\_reclamacion}, \attr{reclamante}, \attr{motivo}, \attr{fecha\_reclamacion}, \attr{resuelta}, \attr{fecha\_resolucion}). Relación \rel{recibir\_rec}: \ent{OBRA\_FINALIZADA} $[0,N]$ -- \ent{RECLAMACIÓN} $[1,1]$ (únicamente sobre obras finalizadas).
+\end{itemize}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.35cm and 1.9cm]
+  \node[entidad] (emp) {EMPRESA};
+  \node[atributo clave, left=1.2cm of emp] (cif) {CIF};
+  \node[relacion, right=1.9cm of emp] (pres) {presentar};
+  \node[entidad, right=1.9cm of pres] (ofe) {OFERTA};
+  \node[atributo clave, above left=0.55cm and 0.4cm of ofe] (ido) {id\_oferta};
+  \node[atributo, above right=0.55cm and 0.4cm of ofe] (preo) {presupuesto, caract};
+
+  \node[relacion, right=1.9cm of ofe] (reco) {recibir};
+  \node[entidad, right=1.9cm of reco] (obr) {OBRA};
+  \node[atributo clave, above=0.8cm of obr] (nroo) {nro\_obra};
+  \node[atributo, right=1.2cm of obr] (ub) {ubicacion, dur\_est};
+
+  \node[jerarquia, below=1.0cm of obr] (jo1) {P,D};
+  \node[entidad, below=1.0cm of jo1] (oadj) {OBRA\_ADJUDICADA};
+  \node[atributo, right=1.2cm of oadj] (fadj) {fecha\_adjudicacion};
+
+  \node[relacion, left=2.0cm of oadj] (adj) {adjudicar};
+
+  \node[relacion debil, left=2.0cm of adj] (sufr) {sufrir};
+  \node[entidad debil, below=1.4cm of sufr] (mod) {MODIFICACIÓN};
+  \node[atributo clave, left=1.1cm of mod] (nmod) {nro\_modif};
+  \node[atributo, below=0.8cm of mod] (dmod) {presupuesto, caract, fecha};
+
+  \node[jerarquia, below=1.0cm of oadj] (jo2) {P,D};
+  \node[entidad, below=1.0cm of jo2] (ofin) {OBRA\_FINALIZADA};
+  \node[atributo, right=1.2cm of ofin] (pfin) {presupuesto\_final, fecha\_fin};
+
+  \node[relacion, left=2.0cm of ofin] (rrec) {tener\_rec};
+  \node[entidad, left=2.0cm of rrec] (rec) {RECLAMACIÓN};
+  \node[atributo clave, below=0.8cm of rec] (idrec) {id\_reclamacion};
+  \node[atributo, left=1.2cm of rec] (frec) {reclamante, motivo, fecha, resuelta};
+
+  \draw[linea er] (emp) -- (cif);
+  \draw[linea er] (emp) -- node[cardinalidad, above] {[0,N]} (pres);
+  \draw[linea er] (pres) -- node[cardinalidad, above] {[1,1]} (ofe);
+  \draw[linea er] (ofe) -- (ido);
+  \draw[linea er] (ofe) -- (preo);
+  \draw[linea er] (ofe) -- node[cardinalidad, above] {[1,1]} (reco);
+  \draw[linea er] (reco) -- node[cardinalidad, above] {[0,N]} (obr);
+  \draw[linea er] (obr) -- (nroo);
+  \draw[linea er] (obr) -- (ub);
+
+  \draw[linea er] (obr) -- (jo1);
+  \draw[linea er] (jo1) -- (oadj);
+  \draw[linea er] (oadj) -- (fadj);
+
+  \draw[linea er] (oadj) -- node[cardinalidad, above] {[1,1]} (adj);
+  \draw[linea er] (adj) -| node[cardinalidad, near end, right] {[0,1]} (ofe);
+
+  \draw[linea er] (oadj) |- node[cardinalidad, near end, above] {[0,N]} (sufr);
+  \draw[linea er] (sufr) -- node[cardinalidad, right] {[1,1]} (mod);
+  \draw[linea er] (mod) -- (nmod);
+  \draw[linea er] (mod) -- (dmod);
+
+  \draw[linea er] (oadj) -- (jo2);
+  \draw[linea er] (jo2) -- (ofin);
+  \draw[linea er] (ofin) -- (pfin);
+
+  \draw[linea er] (ofin) -- node[cardinalidad, above] {[0,N]} (rrec);
+  \draw[linea er] (rrec) -- node[cardinalidad, above] {[1,1]} (rec);
+  \draw[linea er] (rec) -- (idrec);
+  \draw[linea er] (rec) -- (frec);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de Obras en un Ayuntamiento.}
+\end{center}
+
+\subsubsection*{Respuestas a las preguntas 1--5 y modificaciones a)--b)}
+
+\begin{enumerate}
+  \item \textbf{Interpretación del diagrama:} \ent{OBRA} recoge la licitación inicial y su estado; \ent{EMPRESA} representa los licitadores; \ent{OFERTA} permite múltiples ofertas independientes por empresa y obra; la jerarquía \ent{OBRA\_ADJUDICADA} $\supset$ \ent{OBRA\_FINALIZADA} separa los hechos propios de la adjudicación (\rel{adjudicar}, \attr{fecha\_adjudicacion}, \ent{MODIFICACIÓN}) de los exclusivos de la obra concluida (\attr{presupuesto\_final}, \ent{RECLAMACIÓN}). La empresa ejecutora responsable de las reclamaciones se obtiene navegando $\ent{OBRA\_FINALIZADA} \to \ent{OBRA\_ADJUDICADA} \xrightarrow{\rel{adjudicar}} \ent{OFERTA} \xrightarrow{\rel{presentar}} \ent{EMPRESA}$.
+  \item \textbf{Cardinalidades:} Todas quedan especificadas en la Figura precedente: $[0,N]$ ofertas por empresa y obra ($[1,1]$ en \ent{OFERTA}); $[0,1]$ adjudicación por oferta y $[1,1]$ por obra adjudicada; $[0,N]$ modificaciones por obra adjudicada ($[1,1]$ cada modificación); $[0,N]$ reclamaciones por obra finalizada ($[1,1]$ cada reclamación).
+  \item \textbf{Modificaciones de un proyecto:} Según el enunciado, un proyecto puede modificarse **un número indeterminado de veces** ($[0,N]$) y **solo cuando la obra ya ha sido adjudicada** (nunca borradores previos a la oferta). En un diagrama defectuoso que conectara \ent{MODIFICACIÓN} directamente con \ent{OFERTA} (con cardinalidad $[0,1]$ o sin restringir a oferta ganadora), parecería que cualquier oferta sin adjudicar es modificable o que solo cabe una modificación. En nuestro esquema, ligar \ent{MODIFICACIÓN} con cardinalidad $[0,N]$ a \ent{OBRA\_ADJUDICADA} garantiza fielmente ambas reglas.
+  \item \textbf{Fechas de reclamación y de resolución:} El enunciado exige explícitamente guardar la \attr{fecha\_reclamacion} (en que se produjo) y un indicador de si la empresa la ha resuelto o no (\attr{resuelta}). Para poder conocer también la **fecha en que la empresa la resolvió**, basta incorporar en \ent{RECLAMACIÓN} el atributo opcional \attr{fecha\_resolucion} (cardinalidad $[0,1]$ en el atributo, nulo mientras $\attr{resuelta}=\text{No}$, y con la RNR $\attr{fecha\_resolucion} \ge \attr{fecha\_reclamacion}$).
+  \item \textbf{Entidades cuyo identificador contiene el de otra (\texttt{pautasER.pdf} g, h):} En nuestro diagrama, \ent{MODIFICACIÓN} es entidad débil de \ent{OBRA\_ADJUDICADA}, por lo que su identificador es $(\pk{nro\_obra}, \pk{nro\_modif})$. Su dependencia es genuinamente natural (una modificación no existe ni tiene sentido sin su obra adjudicada), por lo que conviene mantenerla como débil. Si en un diagrama alternativo \ent{OFERTA} o \ent{RECLAMACIÓN} se hubieran modelado como débiles de \ent{OBRA} o \ent{EMPRESA}, convendría transformarlas en fuertes mediante identificador propio (\attr{id\_oferta}, \attr{id\_reclamacion}) para simplificar referencias (p. ej. la relación \rel{adjudicar}) conforme a la pauta \textbf{g)}.
+  \item \textbf{Discusión de las modificaciones propuestas:}
+  \begin{itemize}
+    \item \textbf{a) Incorporar \ent{AYUNTAMIENTO}:} Aplicando la pauta \textbf{j)} de \texttt{pautasER.pdf}, si la base de datos gestiona únicamente las obras de un ayuntamiento concreto, \ent{AYUNTAMIENTO} sería una entidad \emph{singleton} con un único elemento; añadirla introduce complejidad superflua sin valor informativo, por lo que **no es conveniente** (solo tendría sentido en una plataforma supramunicipal que gestione licitaciones de múltiples ayuntamientos distintos).
+    \item \textbf{b) Modelar \ent{RECLAMANTE}:} Según la pauta \textbf{a)} de \texttt{pautasER.pdf}, resulta **conveniente** promover \attr{reclamante} a entidad \ent{RECLAMANTE} (\pk{DNI}, \attr{nombre}, \attr{telefono}, \attr{email}) relacionada $[1,N]$ con $[1,1]$ \ent{RECLAMACIÓN} siempre que se desee almacenar datos de contacto del ciudadano para notificarle la resolución o evitar duplicidades cuando una misma persona presente varias reclamaciones. Si solo se anotase su nombre sin más atributos ni seguimiento, bastaría mantenerlo como atributo.
+  \end{itemize}
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 5: Tarjetas de Gastos}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 5]
+\textbf{Supuesto:} Una empresa guarda información sobre sus cuentas bancarias, sobre las operaciones realizadas sobre esas cuentas y sobre los bancos que le gestionan las cuentas. Cada cuenta está dada de alta en un banco y sucursal, se ha creado con una finalidad y hay múltiples tarjetas de gastos asociadas a ellas. Todas las tarjetas siempre están asociadas a una cuenta.
+
+Hay tarjetas asignadas a personas concretas y otras son tarjetas que pueden utilizar varias personas diferentes. Cada vez que se usa una de estas tarjetas, el empleado que la usa debe pasar un informe del gasto realizado, que incluye importe, concepto y fecha, a la empresa. Además, la empresa mantiene sobre las tarjetas que pueden usar varios empleados un registro sobre quién dispone de la tarjeta en qué período.
+
+Una cuenta se suele asociar a uno o más proyectos o departamentos de la empresa, de modo que los cargos a la cuenta pueden proceder de proyectos o departamentos diferentes.
+
+Por otro lado, la empresa recibe periódicamente informes del banco correspondiente sobre las operaciones realizadas en cada cuenta (concepto, fecha, importe y, en caso de que sea un gasto hecho con tarjeta, el número de tarjeta). Estos datos también se almacenan en la base de datos de la empresa para verificarlos con los datos internos y usarlos en los balances. Debe tenerse en cuenta que los conceptos considerados por las entidades bancarias no son los mismos que los que utiliza la empresa, con lo cual la verificación no es un proceso trivial.
+
+Considerar el diagrama de partida disponible en el aula virtual (\texttt{TarjetasGastos.lun}) y proceder a su revisión:
+\begin{enumerate}
+  \item[\textbf{1.}] Interpretar el diagrama. Comprobar la semántica de los conceptos representados y con qué partes del enunciado se corresponden.
+  \item[\textbf{2.}] Asignar cardinalidades si aún no se ha hecho.
+  \item[\textbf{3.}] Según el enunciado: ¿cuántas veces puede utilizar el mismo empleado una tarjeta de uso general? Responder a la misma pregunta interpretando el diagrama E/R de la figura. En caso de que las respuestas sean diferentes hacer las modificaciones oportunas al diagrama E/R para que éste modele correctamente la realidad.
+  \item[\textbf{4.}] En base a la respuesta a la pregunta 3, ¿propondrías alguna modificación al diagrama? ¿Por qué? ¿Cuál? ¿En qué mejora el diagrama la modificación propuesta?
+  \item[\textbf{5.}] Según el enunciado: ¿cuántas tarjetas generales puede utilizar un empleado? ¿Y personales? Responder a estas mismas preguntas interpretando el diagrama E/R de la figura. En caso de que las respuestas sean diferentes hacer las modificaciones oportunas al diagrama E/R para que éste modele correctamente la realidad.
+  \item[\textbf{6.}] Según el enunciado: ¿pueden los empleados que tienen tarjetas personales asignadas utilizar tarjetas de uso general para sus gastos? ¿Se ha modelado correctamente en el diagrama la respuesta a esta pregunta? Razonar por qué.
+  \item[\textbf{7.}] Buscar en este diagrama algún tipo de entidad cuyo identificador contenga el identificador de otro tipo de entidad. Una vez encontrado, ¿propondrías alguna modificación al diagrama? ¿Por qué?
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\begin{nota}[Archivo externo \texttt{TarjetasGastos.lun}]
+El fichero de partida \texttt{TarjetasGastos.lun} citado en el enunciado no se encuentra adjunto en el repositorio de trabajo (\texttt{bloque\_T3\_T4.md}). En consecuencia, se presenta el esquema E/R revisado y corregido conforme a todas las pautas de \texttt{pautasER.pdf} y se responden las preguntas 1--7 explicando las anomalías típicas del diagrama de partida que motivan cada cuestión.
+\end{nota}
+
+\subsubsection*{1. Esquema E/R revisado y cardinalidades (Preguntas 1 y 2)}
+
+\begin{itemize}
+  \item \textbf{Entidades financieras:} \ent{BANCO} (\pk{cod\_banco}, \attr{nombre\_banco}) y \ent{SUCURSAL} (entidad débil de \ent{BANCO}, \pk{cod\_banco}, \pk{cod\_sucursal}, \attr{direccion}), relacionadas mediante \rel{pertenecer\_banco} ($[1,N]$ banco -- $[1,1]$ sucursal).
+  \item \textbf{Cuentas y centros de coste:} \ent{CUENTA} (\pk{IBAN\_nro\_cuenta}, \attr{finalidad}), abierta en una \ent{SUCURSAL} (\rel{tener\_cuenta}: \ent{SUCURSAL} $[0,N]$ -- \ent{CUENTA} $[1,1]$). Se asocia a unidades internas mediante \ent{UNIDAD\_COSTE} (\pk{cod\_unidad}, \attr{nombre}, especializada en jerarquía \texttt{T,D} en \ent{PROYECTO} y \ent{DEPARTAMENTO}), con relación \rel{asociar\_cuenta} (\ent{CUENTA} $[1,N]$ -- \ent{UNIDAD\_COSTE} $[0,N]$). (Nota: no se modela \ent{EMPRESA} por pauta \textbf{j}).
+  \item \textbf{Tarjetas y empleados:} \ent{TARJETA} (\pk{nro\_tarjeta}, \attr{fecha\_emision}, \attr{fecha\_caducidad}), vinculada $[1,1]$ a \ent{CUENTA} ($[0,N]$). Jerarquía \texttt{T,D} en \ent{TARJETA\_PERSONAL} (asignada a un único \ent{EMPLEADO}: $[1,1]$ -- $[0,N]$) y \ent{TARJETA\_GENERAL}. \ent{EMPLEADO} (\pk{DNI}, \attr{nombre}, \attr{email}).
+  \item \textbf{Disposición temporal e informes de gasto (reificación de relaciones múltiples):}
+  \begin{itemize}
+    \item \ent{DISPOSICIÓN} (entidad asociativa/débil de \ent{TARJETA\_GENERAL} con \pk{id\_disp} o \pk{fecha\_inicio}, \attr{fecha\_fin}), relacionada $[1,1]$ con \ent{TARJETA\_GENERAL} ($[0,N]$) y $[1,1]$ con \ent{EMPLEADO} ($[0,N]$).
+    \item \ent{INFORME\_GASTO} (\pk{id\_gasto}, \attr{fecha}, \attr{importe}, \attr{concepto\_empresa}), presentado por un \ent{EMPLEADO} ($[0,N]$) y realizado con una \ent{TARJETA} ($[0,N]$), ambos $[1,1]$ en el informe.
+  \end{itemize}
+  \item \textbf{Operaciones bancarias:} \ent{OPERACIÓN\_BANCO} (\pk{id\_op}, \attr{fecha}, \attr{importe}, \attr{concepto\_banco}, \attr{nro\_tarjeta\_banco} opcional o relación $[0,1]$ \rel{corresponder\_tarjeta} con \ent{TARJETA}), registrada sobre una \ent{CUENTA} (\rel{movimiento}: \ent{CUENTA} $[0,N]$ -- \ent{OPERACIÓN\_BANCO} $[1,1]$). Además puede añadirse la relación \rel{conciliar} ($[0,1]$ -- $[0,1]$) entre \ent{INFORME\_GASTO} y \ent{OPERACIÓN\_BANCO} una vez verificados.
+\end{itemize}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.25cm and 1.8cm]
+  \node[entidad] (ban) {BANCO};
+  \node[atributo clave, left=1.0cm of ban] (cb) {cod\_banco};
+  \node[relacion debil, right=1.8cm of ban] (pb) {pertenecer};
+  \node[entidad debil, right=1.8cm of pb] (suc) {SUCURSAL};
+  \node[atributo clave, above=0.75cm of suc] (cs) {cod\_sucursal};
+
+  \node[relacion, right=1.8cm of suc] (tc) {mantener};
+  \node[entidad, right=1.8cm of tc] (cue) {CUENTA};
+  \node[atributo clave, above=0.75cm of cue] (iban) {IBAN};
+  \node[atributo, right=1.1cm of cue] (fin) {finalidad};
+
+  \node[relacion, above=1.3cm of ban] (asoc) {asociar};
+  \node[entidad, above=1.2cm of asoc] (uni) {UNIDAD\_COSTE};
+  \node[jerarquia, right=1.5cm of uni] (juni) {T,D};
+  \node[entidad, above right=0.5cm and 1.2cm of juni] (proy) {PROYECTO};
+  \node[entidad, below right=0.5cm and 1.2cm of juni] (dep) {DEPARTAMENTO};
+
+  \node[relacion, below=1.4cm of cue] (mov) {registrar};
+  \node[entidad, left=2.0cm of mov] (opb) {OPERACIÓN\_BANCO};
+  \node[atributo, left=1.2cm of opb] (dop) {fecha, imp, concepto};
+
+  \node[relacion, below=1.4cm of mov] (asigt) {asociar\_tarj};
+  \node[entidad, below=1.4cm of asigt] (tar) {TARJETA};
+  \node[atributo clave, right=1.2cm of tar] (ntar) {nro\_tarjeta};
+
+  \node[jerarquia, left=1.8cm of tar] (jtar) {T,D};
+  \node[entidad, above left=0.8cm and 1.3cm of jtar] (tp) {TARJ\_PERSONAL};
+  \node[entidad, below left=0.8cm and 1.3cm of jtar] (tg) {TARJ\_GENERAL};
+
+  \node[relacion, left=2.0cm of tp] (asigp) {asignar};
+  \node[entidad, left=2.0cm of asigp] (emp) {EMPLEADO};
+  \node[atributo clave, above=0.8cm of emp] (dnie) {DNI};
+
+  \node[entidad, below=1.6cm of asigp] (disp) {DISPOSICIÓN};
+  \node[atributo, left=1.1cm of disp] (fdisp) {f\_ini, f\_fin};
+
+  \node[entidad, below=1.8cm of emp] (inf) {INFORME\_GASTO};
+  \node[atributo clave, left=1.1cm of inf] (idg) {id\_gasto};
+  \node[atributo, below=0.8cm of inf] (dinf) {fecha, imp, concepto};
+
+  \draw[linea er] (ban) -- (cb);
+  \draw[linea er] (ban) -- node[cardinalidad, above] {[1,N]} (pb);
+  \draw[linea er] (pb) -- node[cardinalidad, above] {[1,1]} (suc);
+  \draw[linea er] (suc) -- (cs);
+  \draw[linea er] (suc) -- node[cardinalidad, above] {[0,N]} (tc);
+  \draw[linea er] (tc) -- node[cardinalidad, above] {[1,1]} (cue);
+  \draw[linea er] (cue) -- (iban);
+  \draw[linea er] (cue) -- (fin);
+
+  \draw[linea er] (cue) |- node[cardinalidad, near end, above] {[1,N]} (asoc);
+  \draw[linea er] (asoc) -- node[cardinalidad, right] {[0,N]} (uni);
+  \draw[linea er] (uni) -- (juni);
+  \draw[linea er] (juni) -- (proy);
+  \draw[linea er] (juni) -- (dep);
+
+  \draw[linea er] (cue) -- node[cardinalidad, right] {[0,N]} (mov);
+  \draw[linea er] (mov) -- node[cardinalidad, above] {[1,1]} (opb);
+  \draw[linea er] (opb) -- (dop);
+
+  \draw[linea er] (cue) |- node[cardinalidad, near end, right] {[0,N]} (asigt);
+  \draw[linea er] (asigt) -- node[cardinalidad, right] {[1,1]} (tar);
+  \draw[linea er] (tar) -- (ntar);
+  \draw[linea er] (tar) -- (jtar);
+  \draw[linea er] (jtar) -- (tp);
+  \draw[linea er] (jtar) -- (tg);
+
+  \draw[linea er] (tp) -- node[cardinalidad, above] {[1,1]} (asigp);
+  \draw[linea er] (asigp) -- node[cardinalidad, above] {[0,N]} (emp);
+  \draw[linea er] (emp) -- (dnie);
+
+  \draw[linea er] (emp) -- node[cardinalidad, right] {[0,N]} (disp);
+  \draw[linea er] (disp) |- node[cardinalidad, near end, above] {[0,N]} (tg);
+  \draw[linea er] (disp) -- (fdisp);
+
+  \draw[linea er] (emp) -| node[cardinalidad, near end, left] {[0,N]} (inf);
+  \draw[linea er] (inf) -| node[cardinalidad, near end, below] {[0,N]} (tar);
+  \draw[linea er] (inf) -- (idg);
+  \draw[linea er] (inf) -- (dinf);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R revisado para Tarjetas de Gastos (las ramas hacia \ent{DISPOSICIÓN} e \ent{INFORME\_GASTO} tienen cardinalidad $[1,1]$ en el lado de la entidad reificada).}
+\end{center}
+
+\subsubsection*{2. Respuestas a las preguntas 3--7}
+
+\begin{enumerate}
+  \item[\textbf{3.}] \textbf{Usos repetidos de una tarjeta general:} Según el enunciado, el mismo empleado puede usar la misma tarjeta general **tantas veces como sea necesario** (y disponer de ella en múltiples períodos). Si el diagrama de partida modelara \rel{usar} o \rel{disponer} como una simple relación binaria $N:M$ sin reificación, cada par $(\ent{EMPLEADO}, \ent{TARJETA\_GENERAL})$ solo podría aparecer una única vez (relación múltiple incorrecta). En nuestro diagrama corregido, al reificar \ent{DISPOSICIÓN} y \ent{INFORME\_GASTO} con identificadores propios, el empleado puede tener múltiples períodos de disposición y múltiples informes de gasto sobre la misma tarjeta.
+  \item[\textbf{4.}] \textbf{Modificación propuesta y mejora:} Sí, es imprescindible transformar las relaciones múltiples \rel{disponer} y \rel{gastar} en las entidades \ent{DISPOSICIÓN} e \ent{INFORME\_GASTO} (\texttt{pautasER.pdf} k). Mejora el diagrama al permitir conservar el histórico completo de gastos y cesiones de tarjetas generales sin sobreescritura ni pérdida de información (\texttt{pautasER.pdf} i).
+  \item[\textbf{5.}] \textbf{Número de tarjetas generales y personales por empleado:} Según el enunciado, un empleado puede utilizar **varias tarjetas generales** ($[0,N]$) y también puede tener asignadas **cero, una o varias tarjetas personales** ($[0,N]$ si opera en distintas cuentas/proyectos, aunque cada \ent{TARJETA\_PERSONAL} pertenece a un único empleado $[1,1]$). Si un diagrama inicial pusiera cardinalidad $[0,1]$ en el lado de \ent{TARJETA\_PERSONAL} o $1:1$ con \ent{EMPLEADO}, impediría asignar varias tarjetas personales a un mismo empleado; con $[0,N]$ hacia \ent{TARJETA\_PERSONAL} el esquema refleja fielmente el supuesto.
+  \item[\textbf{6.}] \textbf{¿Pueden los empleados con tarjeta personal usar tarjetas generales?:} **Sí**; nada en el enunciado lo prohíbe. En el diagrama propuesto está correctamente modelado porque \ent{EMPLEADO} participa de forma independiente en \rel{asignar} (con \ent{TARJETA\_PERSONAL}), en \ent{DISPOSICIÓN} (con \ent{TARJETA\_GENERAL}) y en \ent{INFORME\_GASTO} (con \ent{TARJETA}), sin ninguna especialización disjunta en \ent{EMPLEADO} que excluya un tipo de uso frente al otro.
+  \item[\textbf{7.}] \textbf{Entidades cuyo identificador contiene el de otra (\texttt{pautasER.pdf} g, h):} En nuestro diagrama, \ent{SUCURSAL} es entidad débil de \ent{BANCO} (identificador $(\pk{cod\_banco}, \pk{cod\_sucursal})$), lo cual responde a una dependencia natural e identificativa auténtica del sistema bancario español/SEPA (el código de oficina solo tiene sentido dentro de su entidad bancaria), por lo que debe mantenerse. Por el contrario, si en un diagrama inicial \ent{CUENTA} se modelara como débil de \ent{SUCURSAL} o \ent{INFORME\_GASTO} como débil de \ent{TARJETA}, convendría convertirlas en fuertes con identificador global propio (\pk{IBAN}, \pk{id\_gasto}) conforme a la pauta \textbf{g)}.
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 6: Interpretación de un Diagrama}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 6 (Página 6)]
+Considerando los dos diagramas de la figura \texttt{ej-tema8-1516-ER\_p6.png}, A) y B), que representan una base de datos donde se almacena información sobre los empleados, departamentos, proyectos de la empresa, y los puestos o cargos que pueden ocupar los empleados:
+\begin{itemize}
+  \item \textbf{Diagrama A):} \ent{EMPLEADO} (\pk{NSS}, \attr{nombre}, \attr{f\_nac}, \attr{f\_ingreso}) conectado con: \ent{DEPARTAMENTO} (\pk{id\_dep.}, \attr{nombre}, \attr{lugar\_sede}) mediante \rel{trabajar\_para} ($1\text{-}N$ : $1\text{-}N$); \ent{CARGO} (\pk{id\_cargo}, \attr{nombre}, \attr{tipo}, \attr{descripcion}) mediante \rel{ocupar} ($1\text{-}N$ : $1\text{-}N$, atributos \attr{f\_inicio}, \attr{f\_fin}); \ent{PROYECTO} (\pk{nro\_proy.}, \attr{presupuesto}, \attr{nombre\_proy.}) mediante \rel{participar} ($0\text{-}N$ : $1\text{-}N$). Además \ent{DEPARTAMENTO} y \ent{PROYECTO} se conectan por \rel{vincular} ($1\text{-}N$ : $1\text{-}N$).
+  \item \textbf{Diagrama B):} Introduce la entidad débil \ent{PUESTO} (\pk{de.EMPLEADO}, \pk{f\_inicio}; atributos \attr{f\_inicio}, \attr{f\_fin}), conectada con \ent{EMPLEADO} mediante \rel{de} ($0\text{-}N$ empleado -- $1\text{-}1$ puesto), con \ent{CARGO} mediante \rel{ocupar} ($1\text{-}1$ puesto -- $0\text{-}N$ cargo), con \ent{DEPARTAMENTO} mediante \rel{trabajar\_para} ($1\text{-}1$ puesto -- $1\text{-}N$ departamento) y con \ent{PROYECTO} mediante \rel{participar} ($0\text{-}N$ puesto -- $0\text{-}N$ proyecto). Se mantiene \rel{vincular} entre \ent{DEPARTAMENTO} ($1\text{-}N$) y \ent{PROYECTO} ($1\text{-}N$).
+\end{itemize}
+Seleccionar la respuesta adecuada en cada una de las 10 preguntas y resolver el apartado \textbf{a)} sobre el diagrama B).
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{Respuestas razonadas a las preguntas tipo test (1--10)}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} c l X @{}}
+\toprule
+\textbf{N.º} & \textbf{Opción correcta} & \textbf{Justificación sobre los diagramas A) y B)} \\
+\midrule
+1 & \textbf{a)} & En A), \rel{participar} vincula directamente \ent{EMPLEADO} y \ent{PROYECTO} sin restricción respecto a \rel{trabajar\_para}/\rel{vincular}. En B), aunque \ent{PUESTO} tiene un único departamento ($1\text{-}1$) y participa en proyectos ($0\text{-}N$), tampoco existe ninguna restricción estructural que obligue a que esos proyectos estén vinculados a su departamento. \\
+\addlinespace
+2 & \textbf{a)} & En A), \rel{ocupar} tiene cardinalidad $1\text{-}N$ : $1\text{-}N$ (varios cargos simultáneos). En B), un \ent{EMPLEADO} puede tener $0\text{-}N$ ocurrencias de \ent{PUESTO} (con distintos \attr{f\_inicio} y períodos solapados), cada uno asociado a un \ent{CARGO}, por lo que también permite ocupar varios cargos o puestos a la vez. \\
+\addlinespace
+3 & \textbf{b)} & La relación \rel{vincular} expresa a qué proyectos está asignado cada departamento institucionalmente. Ni en A) ni en B) puede deducirse esa vinculación a partir de las participaciones individuales de empleados o puestos (son hechos independientes y en B) un proyecto puede tener $0$ puestos participando). \\
+\addlinespace
+4 & \textbf{a)} & En A), \rel{trabajar\_para} es $1\text{-}N$ : $1\text{-}N$ (un empleado puede trabajar para varios departamentos). En B), un empleado puede tener sucesivos \ent{PUESTO}s a lo largo del tiempo, cada uno asociado a un \ent{DEPARTAMENTO} distinto. Ninguno requiere modificación para permitirlo. \\
+\addlinespace
+5 & \textbf{c)} & Ninguno de los dos diagramas relaciona \ent{CARGO} con \ent{PROYECTO} de responsabilidad; basta añadir una nueva relación binaria (p.\ ej. \rel{responsable}) entre \ent{CARGO} y \ent{PROYECTO}, sin necesitar una entidad débil. \\
+\addlinespace
+6 & \textbf{a)} & En ambos diagramas la relación \rel{vincular} tiene cardinalidad $1\text{-}N$ en el lado de \ent{DEPARTAMENTO} y $1\text{-}N$ en el lado de \ent{PROYECTO}, permitiendo vincular un proyecto a varios departamentos. \\
+\addlinespace
+7 & \textbf{b)} & Aunque ambos esquemas presentan un ciclo (\ent{EMPLEADO}--\ent{DEPARTAMENTO}--\ent{PROYECTO} en A; \ent{PUESTO}--\ent{DEPARTAMENTO}--\ent{PROYECTO} en B), ninguna de las relaciones del ciclo es derivable de las otras dos. \\
+\addlinespace
+8 & \textbf{c)} & En A), \rel{ocupar} (con fechas) une \ent{EMPLEADO}--\ent{CARGO}, mientras que \rel{trabajar\_para} (sin fechas) une \ent{EMPLEADO}--\ent{DEPARTAMENTO}: si un empleado tiene varios cargos y varios departamentos, no se sabe qué cargo correspondió a qué departamento ni cuándo. En B), cada \ent{PUESTO} (con \attr{f\_inicio}, \attr{f\_fin}) une unívocamente ($1\text{-}1$) un \ent{CARGO} con un \ent{DEPARTAMENTO}, luego sí está modelado. \\
+\addlinespace
+9 & \textbf{c)} & Al ser \rel{participar} una relación binaria estándar (no reificada), su identificador es $(\pk{NSS}, \pk{nro\_proy.})$, por lo que cada pareja empleado--proyecto solo puede existir una vez; \attr{f\_inic} representa el inicio de esa única participación. \\
+\addlinespace
+10 & \textbf{b)} & Al trasladar \attr{presupuesto} de \ent{PROYECTO} a \rel{vincular}, pasa a significar la partida presupuestaria aportada/asignada a cada departamento dentro del proyecto (cambia su semántica), pero el presupuesto total del proyecto puede recuperarse agregando (\sql{SUM}) sobre \rel{vincular}. \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Soluciones justificadas al test de interpretación de diagramas (Ejercicio 6).}
+\end{center}
+
+\subsubsection*{Apartado a) Modificación del Diagrama B para participación discontinua y papel de departamentos}
+
+\begin{pauta}[Reificación de \rel{vincular} como relación múltiple]
+Al necesitar registrar \textbf{el papel} (dirección, coordinación, desarrollo, puesta en marcha, etc.), **períodos temporales** (\attr{f\_inicio}, \attr{f\_fin}) y admitir **participación discontinua** (mismo departamento participando varias veces en el mismo proyecto, incluso con funciones distintas), \rel{vincular} se convierte en una \emph{relación múltiple} (\texttt{pautasER.pdf} k). Se sustituye por la entidad \ent{PARTICIPACIÓN\_DEPTO} (\pk{id\_part\_dep}, \attr{papel}, \attr{f\_inicio}, \attr{f\_fin}), enlazada $[1,1]$ hacia \ent{DEPARTAMENTO} ($[0,N]$) y $[1,1]$ hacia \ent{PROYECTO} ($[1,N]$).
+\end{pauta}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.35cm and 2.0cm]
+  \node[entidad] (emp) {EMPLEADO};
+  \node[atributo clave, left=1.1cm of emp] (nss) {NSS};
+  \node[relacion debil, right=1.8cm of emp] (de) {de};
+  \node[entidad debil, right=1.8cm of de] (pue) {PUESTO};
+  \node[atributo clave, above=0.75cm of pue] (finip) {f\_inicio};
+  \node[atributo, above right=0.55cm and 0.6cm of pue] (ffinp) {f\_fin};
+
+  \node[relacion, right=1.8cm of pue] (ocu) {ocupar};
+  \node[entidad, right=1.8cm of ocu] (car) {CARGO};
+  \node[atributo clave, above=0.75cm of car] (idc) {id\_cargo};
+
+  \node[relacion, below=1.4cm of emp] (trab) {trabajar\_para};
+  \node[entidad, below=1.4cm of trab] (dep) {DEPARTAMENTO};
+  \node[atributo clave, left=1.1cm of dep] (idd) {id\_dep.};
+
+  \node[relacion, below=1.4cm of pue] (part) {participar};
+  \node[entidad, below=1.4cm of part] (proy) {PROYECTO};
+  \node[atributo clave, right=1.1cm of proy] (nrp) {nro\_proy.};
+
+  \node[entidad, below=1.4cm of $(dep)!0.5!(proy)$] (pdep) {PARTICIPACIÓN\_DEPTO};
+  \node[atributo clave, left=1.2cm of pdep] (idpdep) {id\_part\_dep};
+  \node[atributo, below=0.8cm of pdep] (pap) {papel, f\_inicio, f\_fin};
+
+  \draw[linea er] (emp) -- (nss);
+  \draw[linea er] (emp) -- node[cardinalidad, above] {[0,N]} (de);
+  \draw[linea er] (de) -- node[cardinalidad, above] {[1,1]} (pue);
+  \draw[linea er] (pue) -- (finip);
+  \draw[linea er] (pue) -- (ffinp);
+
+  \draw[linea er] (pue) -- node[cardinalidad, above] {[1,1]} (ocu);
+  \draw[linea er] (ocu) -- node[cardinalidad, above] {[0,N]} (car);
+  \draw[linea er] (car) -- (idc);
+
+  \draw[linea er] (pue) -| node[cardinalidad, near end, left] {[1,1]} (trab);
+  \draw[linea er] (trab) -- node[cardinalidad, left] {[1,N]} (dep);
+  \draw[linea er] (dep) -- (idd);
+
+  \draw[linea er] (pue) -- node[cardinalidad, right] {[0,N]} (part);
+  \draw[linea er] (part) -- node[cardinalidad, right] {[0,N]} (proy);
+  \draw[linea er] (proy) -- (nrp);
+
+  \draw[linea er] (dep) |- node[cardinalidad, near start, left] {[0,N]} (pdep);
+  \draw[linea er] (proy) |- node[cardinalidad, near start, right] {[1,N]} (pdep);
+  \draw[linea er] (pdep) -- (idpdep);
+  \draw[linea er] (pdep) -- (pap);
+\end{diagramatikz}
+\captionof{figure}{Diagrama B modificado para modelar papel y períodos discontinuos de los departamentos en proyectos (las ramas hacia \ent{PARTICIPACIÓN\_DEPTO} tienen cardinalidad $[1,1]$ en el lado de la nueva entidad).}
+\end{center}
+\end{solucion}
+
+\subsection{Ejercicio 8: Biblioteca de Campus}
+
+\begin{enunciado}[ej-tema8-1516-ER.pdf — Ejercicio 8 (\cite{Elmasri02}, Ej. 4.19)]
+La \textit{Georgia Tech Library} (GTL) cuenta aproximadamente con unos 16.000 miembros, 100.000 títulos y 250.000 volúmenes (una media de 2,5 copias por libro). Alrededor del 10\% se encuentra permanentemente fuera en modo de préstamo. Los bibliotecarios aseguran que los libros que se deseen pedir prestados lo estarán en el momento en que los miembros así lo deseen. Además, es preciso que conozcan cuántas copias están prestadas en cada momento. Existe un catálogo de libros \textit{online} disponible que enumera las obras por autor, título y área. Para cada una de ellas, el catálogo mantiene un descriptor de libro que oscila desde una frase a varias páginas. Se quiere que estas referencias estén accesibles para los bibliotecarios cuando un miembro solicita información acerca de un libro.
+
+Los libros pueden retenerse durante 21 días, y los miembros sólo pueden tener 5 ejemplares a la vez. Por lo general, los usuarios devuelven los libros a las tres o cuatro semanas, y la mayoría sabe que disponen de una semana de gracia antes de que se les notifique esta situación, por lo que todos intentan hacerlo antes de que expire dicho período. Es necesario hacer un recordatorio de la devolución a alrededor del 5\% de los miembros, y la mayor parte de los libros se devuelven un mes después de vencer la fecha tope. Incluso, existe un 5\% de obras que se pierden definitivamente.
+
+Para pertenecer a la biblioteca, los solicitantes rellenan un formulario en el que se incluye su DNI, su dirección postal personal y la de su centro de estudios y los números de teléfono. Los bibliotecarios expiden entonces una tarjeta magnética numerada con su foto y válida para cuatro años. Un mes antes de que expire, se le envía un mensaje de renovación. Los profesores de los centros de enseñanza son considerados miembros de forma automática. Cuando un nuevo profesor entra en un colegio, se obtiene la información necesaria de su registro de empleado y se envía por correo una tarjeta a su dirección profesional. Los profesores pueden revisar libros en intervalos de tres meses, y su período de gracia es de dos semanas. Las renovaciones se remiten a su dirección profesional.
+
+La biblioteca no presta ciertos libros, como obras de referencia, volúmenes raros y mapas, por lo que los bibliotecarios deben ser capaces de distinguir qué obras pueden prestar y cuáles no. Además, cuentan con una lista de algunos libros que resultaría interesante adquirir pero que no pueden, como obras raras o descatalogadas y otras que se perdieron o se destruyeron y que no han sido reemplazadas. Algunos libros pueden tener el mismo título; por consiguiente, este dato no puede usarse para distinguir entre ellos. Cada uno de ellos está identificado por su ISBN (\textit{International Standard Book Number}), un código internacional único asignado a todos los libros. Dos obras con el mismo título pueden tener ISBN diferentes si están escritos en idiomas diferentes o tienen distintas encuadernaciones (tapa dura, tapa blanda). Las ediciones de la misma obra tienen distintos ISBN.
+
+La base de datos propuesta debe diseñarse de forma que controle los miembros, los libros, el catálogo y los préstamos.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado y suposiciones}
+\begin{itemize}
+  \item \textbf{Catálogo (\ent{LIBRO}) frente a volúmenes físicos (\ent{EJEMPLAR}):} Cada obra/edición distinta en el catálogo se identifica por su \pk{ISBN} y posee \attr{titulo}, \attr{idioma}, \attr{encuadernacion}, \attr{edicion}, \attr{descriptor} y \attr{prestable} (booleano o jerarquía \ent{PRESTABLE} / \ent{NO\_PRESTABLE} para obras de referencia, raras o mapas). Además, un atributo \attr{en\_lista\_adquisicion} (o estado \textit{deseado}) permite registrar títulos de interés sin ejemplares disponibles ($0$ copias en \rel{tener\_copia}).
+  \item \textbf{Autores y áreas temáticas:} Se modelan como entidades \ent{AUTOR} y \ent{ÁREA} relacionadas $N:M$ con \ent{LIBRO} para evitar duplicación y permitir búsquedas por autor, título y área (\texttt{pautasER.pdf} a).
+  \item \textbf{Miembros y jerarquía \texttt{T,D}:} \ent{MIEMBRO} (\pk{DNI}, \attr{nombre}, \attr{dir\_personal}, \attr{dir\_centro}, \attr{telefonos} multivaluado) se especializa en \ent{PROFESOR} (\attr{id\_empleado}, \attr{dir\_profesional}, plazo $3$ meses, gracia $2$ semanas) y \ent{MIEMBRO\_GENERAL} (plazo $21$ días, gracia $1$ semana).
+  \item \textbf{Tarjetas magnéticas y préstamos:} \ent{TARJETA} (\pk{nro\_tarjeta}, \attr{foto}, \attr{fecha\_emision}, \attr{fecha\_expiracion}, \attr{aviso\_renovacion\_enviado}) ligada $[1,1]$ a \ent{MIEMBRO} ($[1,N]$ para conservar historial de renovaciones cada $4$ años). \ent{PRÉSTAMO} se reifica como entidad (\pk{id\_prestamo}, \attr{fecha\_prestamo}, \attr{fecha\_vencimiento}, \attr{fecha\_devolucion}, \attr{estado}, \attr{recordatorio\_enviado}) para registrar múltiples préstamos históricos de un mismo ejemplar.
+\end{itemize}
+
+\subsubsection*{2. Entidades, relaciones y cardinalidades}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{} l l X @{}}
+\toprule
+\textbf{Elemento} & \textbf{Identificador} & \textbf{Atributos y cardinalidades} \\
+\midrule
+\ent{LIBRO} & \pk{ISBN} & \attr{titulo}, \attr{idioma}, \attr{encuadernacion}, \attr{edicion}, \attr{descriptor}, \attr{es\_prestable}, \attr{deseado\_adquirir}. \\
+\ent{AUTOR} & \pk{id\_autor} & \attr{nombre}. Relación \rel{escribir}: \ent{LIBRO} $[1,N]$ -- \ent{AUTOR} $[1,N]$. \\
+\ent{ÁREA} & \pk{id\_area} & \attr{nombre\_area}. Relación \rel{clasificar}: \ent{LIBRO} $[1,N]$ -- \ent{ÁREA} $[0,N]$. \\
+\ent{EJEMPLAR} & \pk{cod\_ejemplar} & \attr{estado} (\textit{disponible}, \textit{prestado}, \textit{perdido}, \textit{destruido}). Relación \rel{tener\_copia}: \ent{LIBRO} $[0,N]$ -- \ent{EJEMPLAR} $[1,1]$. \\
+\ent{MIEMBRO} & \pk{DNI} & \attr{nombre}, \attr{dir\_personal}, \attr{dir\_centro}, \attr{telefonos} (multivaluado). Jerarquía \texttt{T,D}: \ent{PROFESOR} (\attr{id\_empleado}, \attr{dir\_profesional}) y \ent{MIEMBRO\_GENERAL}. \\
+\ent{TARJETA} & \pk{nro\_tarjeta} & \attr{foto}, \attr{fecha\_emision}, \attr{fecha\_expiracion}. Relación \rel{poseer}: \ent{MIEMBRO} $[1,N]$ -- \ent{TARJETA} $[1,1]$. \\
+\ent{PRÉSTAMO} & \pk{id\_prestamo} & \attr{fecha\_prestamo}, \attr{fecha\_vencimiento}, \attr{fecha\_devolucion}, \attr{estado}, \attr{recordatorio}. Relacionado $[1,1]$ con \ent{MIEMBRO} ($[0,N]$) y $[1,1]$ con \ent{EJEMPLAR} ($[0,N]$). \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Especificación del esquema E/R de la Biblioteca de Campus (GTL).}
+\end{center}
+
+\subsubsection*{3. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.3cm and 1.85cm]
+  \node[entidad] (aut) {AUTOR};
+  \node[atributo clave, left=1.0cm of aut] (ida) {id\_autor};
+  \node[relacion, right=1.8cm of aut] (esc) {escribir};
+  \node[entidad, right=1.8cm of esc] (lib) {LIBRO};
+  \node[atributo clave, above=0.8cm of lib] (isbn) {ISBN};
+  \node[atributo, above right=0.6cm and 0.6cm of lib] (tit) {titulo, prestable\dots};
+
+  \node[relacion, right=1.8cm of lib] (clas) {clasificar};
+  \node[entidad, right=1.8cm of clas] (area) {ÁREA};
+  \node[atributo clave, right=1.0cm of area] (idar) {id\_area};
+
+  \node[relacion, below=1.4cm of lib] (cop) {tener\_copia};
+  \node[entidad, below=1.4cm of cop] (eje) {EJEMPLAR};
+  \node[atributo clave, left=1.1cm of eje] (code) {cod\_ejemplar};
+  \node[atributo, right=1.1cm of eje] (est) {estado};
+
+  \node[entidad, below=1.5cm of eje] (pres) {PRÉSTAMO};
+  \node[atributo clave, left=1.1cm of pres] (idp) {id\_prestamo};
+  \node[atributo, right=1.1cm of pres] (fpres) {f\_prest, f\_venc, f\_dev};
+
+  \node[entidad, below=1.5cm of pres] (mie) {MIEMBRO};
+  \node[atributo clave, above left=0.6cm and 0.5cm of mie] (dnim) {DNI};
+  \node[atributo multivaluado, left=1.2cm of mie] (tels) {telefonos};
+
+  \node[relacion, right=2.0cm of mie] (pos) {poseer};
+  \node[entidad, right=2.0cm of pos] (tar) {TARJETA};
+  \node[atributo clave, above=0.75cm of tar] (ntar) {nro\_tarjeta};
+  \node[atributo, below=0.75cm of tar] (ftar) {f\_emision, f\_exp};
+
+  \node[jerarquia, below=0.95cm of mie] (jmie) {T,D};
+  \node[entidad, below left=0.9cm and 1.0cm of jmie] (prof) {PROFESOR};
+  \node[atributo, left=1.1cm of prof] (dprof) {dir\_profesional};
+  \node[entidad, below right=0.9cm and 1.0cm of jmie] (gen) {MIEMBRO\_GENERAL};
+
+  \draw[linea er] (aut) -- (ida);
+  \draw[linea er] (aut) -- node[cardinalidad, above] {[1,N]} (esc);
+  \draw[linea er] (esc) -- node[cardinalidad, above] {[1,N]} (lib);
+  \draw[linea er] (lib) -- (isbn);
+  \draw[linea er] (lib) -- (tit);
+
+  \draw[linea er] (lib) -- node[cardinalidad, above] {[1,N]} (clas);
+  \draw[linea er] (clas) -- node[cardinalidad, above] {[0,N]} (area);
+  \draw[linea er] (area) -- (idar);
+
+  \draw[linea er] (lib) -- node[cardinalidad, right] {[0,N]} (cop);
+  \draw[linea er] (cop) -- node[cardinalidad, right] {[1,1]} (eje);
+  \draw[linea er] (eje) -- (code);
+  \draw[linea er] (eje) -- (est);
+
+  \draw[linea er] (eje) -- node[cardinalidad, right] {[0,N]} (pres);
+  \draw[linea er] (pres) -- node[cardinalidad, right] {[0,N]} (mie);
+  \draw[linea er] (pres) -- (idp);
+  \draw[linea er] (pres) -- (fpres);
+
+  \draw[linea er] (mie) -- (dnim);
+  \draw[linea er] (mie) -- (tels);
+  \draw[linea er] (mie) -- node[cardinalidad, above] {[1,N]} (pos);
+  \draw[linea er] (pos) -- node[cardinalidad, above] {[1,1]} (tar);
+  \draw[linea er] (tar) -- (ntar);
+  \draw[linea er] (tar) -- (ftar);
+
+  \draw[linea er] (mie) -- (jmie);
+  \draw[linea er] (jmie) -- (prof);
+  \draw[linea er] (prof) -- (dprof);
+  \draw[linea er] (jmie) -- (gen);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de la Biblioteca de Campus GTL (cardinalidad $[1,1]$ en el lado de \ent{PRÉSTAMO} hacia \ent{EJEMPLAR} y \ent{MIEMBRO}).}
+\end{center}
+
+\subsubsection*{4. Restricciones no representables}
+\begin{enumerate}
+  \item Un miembro puede tener como máximo $5$ préstamos activos simultáneamente ($\attr{fecha\_devolucion}$ nula y $\attr{estado} \neq \text{perdido}$).
+  \item Solo pueden prestarse ejemplares con $\attr{estado} = \text{disponible}$ pertenecientes a un libro con $\attr{es\_prestable} = \text{Verdadero}$.
+  \item La duración del préstamo es de $3$ meses (gracia $2$ semanas) para \ent{PROFESOR} y de $21$ días (gracia $1$ semana) para \ent{MIEMBRO\_GENERAL}; la tarjeta caduca a los $4$ años de su emisión.
+\end{enumerate}
+\end{solucion}
+
+\section[Comités y Acciones de un Consorcio (\texttt{practica3-1718-enunciado.pdf})]{Comités y Acciones de un Consorcio\\{\normalsize(\texttt{practica3-1718-enunciado.pdf})}}
+
+\begin{enunciado}[practica3-1718-enunciado.pdf — Práctica 3]
+Modelar el esquema conceptual de la base de datos necesaria para satisfacer los requisitos expresados en el supuesto. Transformar el esquema E/R obtenido a los esquemas relacionales correspondientes.
+
+Se desea guardar la información sobre los comités que se crean desde un consorcio. El consorcio se organiza por áreas temáticas, TIC, Salud, Educación, Patrimonio, Sociedad e inclusión, etc. En cada una de estas áreas trabajan diversos comités, ocupándose cada uno de ellos de un tema específico. Cuando se crea un comité se registra su fecha de creación y se le asigna un código y un nombre. Ambos son únicos, aunque a los comités se les suele reconocer dando la combinación de ambos, por ejemplo ``CTI21, Smart Cities y Privacidad''. Cabe decir que también se puede distinguir entre comités de ámbito nacional o internacional. Cada comité tiene asignado un conjunto de funciones genéricas, cada una de ellas caracterizada por un descriptor breve y un descriptor largo. Algunas funciones son compartidas por varios comités, mientras que otras competen únicamente a un comité.
+
+Los comités organizan su trabajo en acciones, las cuales pueden ser de naturaleza diversa: emitir un informe sobre un asunto concreto, redactar directrices o guías sobre aspectos específicos de su ámbito de especialización, etc. Cada una de estas acciones tiene una fecha de inicio y una fecha de finalización. Además tiene un conjunto de hitos, los cuales pueden ser de muy diversa naturaleza. Por ello, el consorcio ha decidido almacenar para cada uno su fecha, un descriptor breve, y un descriptor largo donde cada comité pueda aclarar cuantos aspectos le parezcan relevantes con el detalle que considere oportuno.
+
+Estos comités están compuestos por profesionales, los cuales participan en las acciones asignadas a cada comité. Cada profesional está registrado en el consorcio con sus datos personales: un número de miembro que se le asigna al incorporarse al consorcio, un identificador personal, que puede ser el DNI o número de pasaporte, su nombre, teléfono de contacto, email, nacionalidad y afiliación profesional. Un profesional puede participar en uno o varios comités. En cada comité existen roles diferentes, a saber, presidente, secretario y vocales. Es importante tener en cuenta que en ocasiones los profesionales pueden cambiar su rol dentro de un comité a lo largo del tiempo (por ejemplo, ser vocal durante un período de tiempo para asumir posteriormente la labor de presidente), y que incluso pueden llegar a abandonar un comité para volver a incorporarse a él transcurrido un tiempo. La información sobre los miembros de los comités en cada período, y en consecuencia, las acciones en las que han participado, y con qué rol, es importante para el consorcio.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{1. Decisiones de modelado (\texttt{pautasER.pdf})}
+\begin{itemize}
+  \item \textbf{Omisión de \ent{CONSORCIO} (\texttt{pautasER.pdf} j):} No se modela como entidad por ser única.
+  \item \textbf{Comités y ámbito:} \ent{COMITÉ} (\pk{codigo}, \attr{nombre} único, \attr{fecha\_creacion}, \attr{tema\_especifico}, \attr{ambito} $\in \{\text{Nacional}, \text{Internacional}\}$). Trabaja en una única \ent{ÁREA\_TEMÁTICA} (\pk{id\_area}, \attr{nombre}).
+  \item \textbf{Funciones genéricas:} \ent{FUNCIÓN} (\pk{id\_funcion}, \attr{desc\_breve}, \attr{desc\_largo}) en relación $N:M$ con \ent{COMITÉ}.
+  \item \textbf{Acciones e hitos:} \ent{ACCIÓN} (\pk{id\_accion}, \attr{naturaleza}, \attr{fecha\_inicio}, \attr{fecha\_fin}) organizada por un \ent{COMITÉ} ($[1,1]$ -- $[0,N]$). \ent{HITO} se modela como entidad débil de \ent{ACCIÓN} (clave parcial \pk{nro\_hito}, \attr{fecha}, \attr{desc\_breve}, \attr{desc\_largo}).
+  \item \textbf{Membresías por períodos y participación en acciones (\texttt{pautasER.pdf} k):} Como un profesional puede cambiar de rol en un comité o abandonarlo y volver a incorporarse, se reifica \ent{MEMBRESÍA} (\pk{id\_membresia}, \attr{fecha\_inicio}, \attr{fecha\_fin}, \attr{rol} $\in \{\text{presidente}, \text{secretario}, \text{vocal}\}$), vinculada $[1,1]$ a \ent{PROFESIONAL} ($[0,N]$) y $[1,1]$ a \ent{COMITÉ} ($[1,N]$). Para saber en qué acciones participó y con qué rol durante cada período, la relación \rel{participar} ($N:M$) enlaza \ent{MEMBRESÍA} ($[0,N]$) con \ent{ACCIÓN} ($[1,N]$).
+\end{itemize}
+
+\subsubsection*{2. Diagrama Entidad-Relación}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.3cm and 1.85cm]
+  \node[entidad] (area) {ÁREA\_TEMÁTICA};
+  \node[atributo clave, left=1.0cm of area] (ida) {id\_area};
+  \node[relacion, right=1.8cm of area] (trab) {pertenecer};
+  \node[entidad, right=1.8cm of trab] (com) {COMITÉ};
+  \node[atributo clave, above=0.8cm of com] (codc) {codigo};
+  \node[atributo, above right=0.6cm and 0.5cm of com] (nomc) {nombre, f\_crea, ambito};
+
+  \node[relacion, right=1.9cm of com] (asigf) {tener\_fun};
+  \node[entidad, right=1.9cm of asigf] (fun) {FUNCIÓN};
+  \node[atributo clave, above=0.75cm of fun] (idf) {id\_funcion};
+  \node[atributo, right=1.1cm of fun] (dfun) {desc\_breve, desc\_largo};
+
+  \node[relacion, below=1.4cm of com] (org) {organizar};
+  \node[entidad, below=1.4cm of org] (acc) {ACCIÓN};
+  \node[atributo clave, right=1.1cm of acc] (idac) {id\_accion};
+  \node[atributo, below right=0.6cm and 0.6cm of acc] (dacc) {naturaleza, f\_ini, f\_fin};
+
+  \node[relacion debil, right=2.0cm of acc] (chito) {constar};
+  \node[entidad debil, right=2.0cm of chito] (hito) {HITO};
+  \node[atributo clave, above=0.75cm of hito] (nhit) {nro\_hito};
+  \node[atributo, below=0.75cm of hito] (dhit) {fecha, desc\_breve, desc\_largo};
+
+  \node[entidad, left=2.4cm of org] (mem) {MEMBRESÍA};
+  \node[atributo clave, above=0.75cm of mem] (idm) {id\_membresia};
+  \node[atributo, left=1.1cm of mem] (dmem) {rol, f\_ini, f\_fin};
+
+  \node[relacion, below=1.4cm of mem] (part) {participar};
+  \node[entidad, below=1.4cm of part] (prof) {PROFESIONAL};
+  \node[atributo clave, left=1.1cm of prof] (nmi) {nro\_miembro};
+  \node[atributo, below=0.8cm of prof] (dpro) {id\_personal, nombre, email\dots};
+  \node[relacion, left=1.5cm of mem] (pertm) {integrar};
+
+  \draw[linea er] (area) -- (ida);
+  \draw[linea er] (area) -- node[cardinalidad, above] {[1,N]} (trab);
+  \draw[linea er] (trab) -- node[cardinalidad, above] {[1,1]} (com);
+  \draw[linea er] (com) -- (codc);
+  \draw[linea er] (com) -- (nomc);
+
+  \draw[linea er] (com) -- node[cardinalidad, above] {[1,N]} (asigf);
+  \draw[linea er] (asigf) -- node[cardinalidad, above] {[1,N]} (fun);
+  \draw[linea er] (fun) -- (idf);
+  \draw[linea er] (fun) -- (dfun);
+
+  \draw[linea er] (com) -- node[cardinalidad, right] {[0,N]} (org);
+  \draw[linea er] (org) -- node[cardinalidad, right] {[1,1]} (acc);
+  \draw[linea er] (acc) -- (idac);
+  \draw[linea er] (acc) -- (dacc);
+
+  \draw[linea er] (acc) -- node[cardinalidad, above] {[1,N]} (chito);
+  \draw[linea er] (chito) -- node[cardinalidad, above] {[1,1]} (hito);
+  \draw[linea er] (hito) -- (nhit);
+  \draw[linea er] (hito) -- (dhit);
+
+  \draw[linea er] (com) -| node[cardinalidad, near start, above] {[1,N]} (mem);
+  \draw[linea er] (mem) -- (idm);
+  \draw[linea er] (mem) -- (dmem);
+  \draw[linea er] (mem) |- node[cardinalidad, near end, left] {[1,1]} (pertm);
+  \draw[linea er] (pertm) |- node[cardinalidad, near end, left] {[0,N]} (prof);
+  \draw[linea er] (prof) -- (nmi);
+  \draw[linea er] (prof) -- (dpro);
+
+  \draw[linea er] (mem) -- node[cardinalidad, right] {[0,N]} (part);
+  \draw[linea er] (part) -| node[cardinalidad, near end, below] {[1,N]} (acc);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R de Comités y Acciones de un Consorcio (la rama \ent{COMITÉ}--\ent{MEMBRESÍA} tiene cardinalidad $[1,1]$ en el lado de \ent{MEMBRESÍA}).}
+\end{center}
+
+\subsubsection*{3. Restricciones no representables}
+\begin{enumerate}
+  \item Una membresía solo puede participar en acciones organizadas por el **mismo comité** al que pertenece dicha membresía, y durante el intervalo de fechas en que la membresía esté vigente.
+  \item Un mismo profesional no puede tener dos membresías con intervalos de fechas solapados en el mismo comité.
+  \item En cada comité, en un mismo instante temporal habrá como máximo un presidente y un secretario activos.
+\end{enumerate}
+
+\subsubsection*{4. Transformación a esquemas relacionales}
+
+\begin{itemize}
+  \item \esqrel{AREA\_TEMATICA}{\pk{id\_area}, nombre}
+  \item \esqrel{COMITE}{\pk{codigo}, nombre, fecha\_creacion, tema\_especifico, ambito, \fk{id\_area}} \quad (con \attr{nombre} clave alternativa \texttt{UNIQUE}).
+  \item \esqrel{FUNCION}{\pk{id\_funcion}, desc\_breve, desc\_largo}
+  \item \esqrel{COMITE\_FUNCION}{\pk{\fk{codigo\_comite}, \fk{id\_funcion}}}
+  \item \esqrel{ACCION}{\pk{id\_accion}, naturaleza, fecha\_inicio, fecha\_fin, \fk{codigo\_comite}}
+  \item \esqrel{HITO}{\pk{\fk{id\_accion}, nro\_hito}, fecha, desc\_breve, desc\_largo}
+  \item \esqrel{PROFESIONAL}{\pk{nro\_miembro}, id\_personal, nombre, telefono, email, nacionalidad, afiliacion\_profesional} \quad (con \attr{id\_personal} clave alternativa \texttt{UNIQUE}).
+  \item \esqrel{MEMBRESIA}{\pk{id\_membresia}, \fk{nro\_miembro}, \fk{codigo\_comite}, fecha\_inicio, fecha\_fin, rol}
+  \item \esqrel{PARTICIPAR\_ACCION}{\pk{\fk{id\_membresia}, \fk{id\_accion}}}
+\end{itemize}
+\end{solucion}
+
+\section{Examen Ordinario 28-01-2014 (\texttt{1314-disbd-ordinario.pdf})}
+
+\begin{nota}[Estructura del examen \texttt{1314-disbd-ordinario.pdf}]
+Conforme a la página 1 del examen (\texttt{1314-disbd-ordinario\_p1.png}) y al extracto de trabajo (\texttt{bloque\_T3\_T4.md}), el examen consta de exactamente $3$ problemas que suman $10$ puntos ($3+3+4$): Problema 1 (E/R y paso a relacional), Problema 2 (SQL y Álgebra Relacional) y Problema 3 (Dependencias Funcionales y Normalización a \fn{3FN}). Se resuelven íntegramente todos sus apartados.
+\end{nota}
+
+\subsection{Problema 1 (3 ptos.): Torneo y Partidas}
+
+\begin{enunciado}[1314-disbd-ordinario.pdf — Problema 1]
+\textbf{a)} Proponer un esquema Entidad-Relación para una base de datos que permita almacenar los datos de un torneo. En el torneo se inscriben equipos, que juegan diversas partidas hasta el desenlace final. De cada una de las partidas se debe conocer la información sobre la fecha, hora y lugar en que se produce, así como los participantes (dos equipos en cada una) y el desenlace (qué equipo ganó, qué equipo perdió). Puede haber más de una disputa en la misma fecha, pero han de estar ubicadas en lugares distintos.
+
+Cada uno de los equipos está formado por varios miembros. Cuando se forma un equipo, sus miembros deciden un nombre para el equipo, y se inscriben en el torneo con este nombre, indicando además su lugar de origen. Estos dos datos permiten distinguir un equipo de los demás. Sobre los miembros que componen cada equipo se guarda su DNI, nombre y edad. Es importante tener en cuenta que, aunque no se puede cambiar de equipo durante una edición del torneo, en distintas ediciones sí puede ocurrir, de modo que una persona puede estar en un equipo durante una edición y en otro distinto en la siguiente edición.
+
+Los premios se otorgan a los equipos. Cada premio tiene un nombre y una cantidad asociada, que se entrega al equipo que lo recibe. En cada edición se entregan varios premios. No se dejan premios desiertos.
+
+En la base de datos se guarda la información sobre todas las ediciones que ha habido del torneo desde que se creó. El torneo se reedita anualmente. Es de interés poder consultar en la base de datos qué equipos participaron en cada edición, qué equipos compitieron y cuándo, quién ganó en cada caso, en qué equipos ha estado una persona, qué premios ha ganado un equipo en la historia del torneo, y qué premios ha ganado una persona (se considera que una persona ganó un premio si formaba parte del equipo que lo obtuvo).
+
+\textit{Nota:} Deben justificarse adecuadamente todas las decisiones de modelado que se tomen.
+
+\textbf{b)} Transformar el esquema E/R obtenido a los esquemas relacionales equivalentes.
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{Apartado a) Esquema E/R y justificación de decisiones}
+
+\begin{pauta}[Justificación de decisiones de diseño]
+\begin{enumerate}
+  \item \textbf{Entidad \ent{EQUIPO} con clave compuesta:} El nombre y el lugar de origen son elegidos conjuntamente para distinguir a cada equipo (\pk{nombre}, \pk{lugar\_origen}).
+  \item \textbf{Entidad \ent{EDICIÓN}:} El torneo es único y se reedita anualmente (\texttt{pautasER.pdf} j: no se modela entidad \ent{TORNEO}), por lo que cada edición queda identificada por su \pk{anio}.
+  \item \textbf{Entidad asociativa \ent{INSCRIPCIÓN\_EQUIPO} (\ent{EQUIPO} en \ent{EDICIÓN}):} Como las plantillas de jugadores, las partidas y los premios se producen \emph{en una edición concreta}, reificar la participación de un equipo en una edición en \ent{INSCRIPCIÓN\_EQUIPO} (entidad débil de \ent{EQUIPO} y \ent{EDICIÓN}, o fuerte con \pk{id\_inscripcion}) resuelve tres requisitos de forma limpia:
+  \begin{itemize}
+    \item \textit{Miembros por edición:} \ent{PERSONA} (\pk{DNI}, \attr{nombre}, \attr{edad}) se relaciona $N:M$ con \ent{INSCRIPCIÓN\_EQUIPO}, con la RNR de que una persona pertenezca como máximo a un equipo por año.
+    \item \textit{Partidas y desenlace:} \ent{PARTIDA} se identifica por $(\pk{fecha}, \pk{lugar})$ (ya que en la misma fecha los lugares son distintos) y posee el atributo \attr{hora}. Mediante dos relaciones explícitas \rel{ganar} ($[1,1]$ partida -- $[0,N]$ inscripción) y \rel{perder} ($[1,1]$ partida -- $[0,N]$ inscripción) se garantiza un único ganador y un único perdedor por partida, pertenecientes a la misma edición.
+    \item \textit{Premios por edición:} \ent{PREMIO} se modela como entidad débil de \ent{EDICIÓN} (clave parcial \pk{nombre\_premio}, atributo \attr{cantidad}), porque el mismo nombre de premio (p.\ ej.\ «Campeón») puede repetirse cada año con distinta cuantía. Su relación \rel{obtener} con \ent{INSCRIPCIÓN\_EQUIPO} tiene cardinalidad $[1,1]$ en el lado de \ent{PREMIO} («no se dejan premios desiertos») y $[0,N]$ en el equipo inscrito.
+  \end{itemize}
+\end{enumerate}
+\end{pauta}
+
+\begin{center}
+\begin{diagramatikz}[node distance=1.35cm and 1.95cm]
+  \node[entidad] (eq) {EQUIPO};
+  \node[atributo clave, left=1.2cm of eq] (neq) {nombre, lugar\_origen};
+
+  \node[relacion, right=2.0cm of eq] (insc) {inscribir};
+  \node[entidad, right=2.0cm of insc] (ieq) {EQUIPO\_EDICIÓN};
+  \node[atributo clave, above=0.75cm of ieq] (idieq) {id\_inscripcion};
+
+  \node[relacion, above=1.3cm of eq] (pered) {celebrar\_en};
+  \node[entidad, right=2.0cm of pered] (ed) {EDICIÓN};
+  \node[atributo clave, right=1.1cm of ed] (anio) {anio};
+
+  \node[relacion debil, right=2.1cm of ed] (tprem) {tener\_premio};
+  \node[entidad debil, right=2.1cm of tprem] (prem) {PREMIO};
+  \node[atributo clave, above=0.75cm of prem] (nprem) {nombre\_premio};
+  \node[atributo, right=1.1cm of prem] (cantp) {cantidad};
+
+  \node[relacion, below=1.4cm of prem] (otorg) {obtener};
+
+  \node[relacion, below=1.5cm of ieq] (form) {formar\_parte};
+  \node[entidad, left=2.0cm of form] (per) {PERSONA};
+  \node[atributo clave, left=1.1cm of per] (dni) {DNI};
+  \node[atributo, below=0.8cm of per] (nper) {nombre, edad};
+
+  \node[relacion, below right=0.8cm and 1.8cm of ieq] (gan) {ganar};
+  \node[relacion, below=1.5cm of gan] (perd) {perder};
+  \node[entidad, right=2.0cm of $(gan)!0.5!(perd)$] (part) {PARTIDA};
+  \node[atributo clave, below=0.8cm of part] (fpart) {fecha, lugar};
+  \node[atributo, right=1.1cm of part] (hpart) {hora};
+
+  \draw[linea er] (eq) -- (neq);
+  \draw[linea er] (eq) -- node[cardinalidad, above] {[0,N]} (insc);
+  \draw[linea er] (insc) -- node[cardinalidad, above] {[1,1]} (ieq);
+  \draw[linea er] (ieq) -- (idieq);
+
+  \draw[linea er] (ieq) -- node[cardinalidad, right] {[1,1]} (ed);
+  \draw[linea er] (ed) -- (anio);
+  % Indicamos cardinalidad [1,N] junto a ed en la arista hacia ieq
+
+  \draw[linea er] (ed) -- node[cardinalidad, above] {[1,N]} (tprem);
+  \draw[linea er] (tprem) -- node[cardinalidad, above] {[1,1]} (prem);
+  \draw[linea er] (prem) -- (nprem);
+  \draw[linea er] (prem) -- (cantp);
+
+  \draw[linea er] (prem) -- node[cardinalidad, right] {[1,1]} (otorg);
+  \draw[linea er] (otorg) -| node[cardinalidad, near end, above] {[0,N]} (ieq);
+
+  \draw[linea er] (ieq) -- node[cardinalidad, right] {[1,N]} (form);
+  \draw[linea er] (form) -- node[cardinalidad, above] {[0,N]} (per);
+  \draw[linea er] (per) -- (dni);
+  \draw[linea er] (per) -- (nper);
+
+  \draw[linea er] (ieq) -- node[cardinalidad, above right] {[0,N]} (gan);
+  \draw[linea er] (gan) -- node[cardinalidad, above] {[1,1]} (part);
+  \draw[linea er] (ieq) |- node[cardinalidad, near end, below] {[0,N]} (perd);
+  \draw[linea er] (perd) -- node[cardinalidad, below] {[1,1]} (part);
+  \draw[linea er] (part) -- (fpart);
+  \draw[linea er] (part) -- (hpart);
+\end{diagramatikz}
+\captionof{figure}{Diagrama E/R del Torneo (Problema 1). La relación \ent{EDICIÓN} $[1,N]$ -- $[1,1]$ \ent{EQUIPO\_EDICIÓN} vincula cada inscripción a su edición anual.}
+\end{center}
+
+\subsubsection*{Restricciones no representables (Problema 1)}
+\begin{enumerate}
+  \item \textbf{Unicidad de equipo por edición para cada persona:} Una misma \ent{PERSONA} no puede formar parte de dos \ent{EQUIPO\_EDICIÓN} distintos pertenecientes al mismo \attr{anio} de \ent{EDICIÓN}.
+  \item \textbf{Unicidad de inscripción:} Un \ent{EQUIPO} solo puede inscribirse como máximo una vez en cada \ent{EDICIÓN} (clave alternativa $(\attr{nombre}, \attr{lugar\_origen}, \attr{anio})$).
+  \item \textbf{Coherencia de partidas:} En toda \ent{PARTIDA}, el equipo ganador y el equipo perdedor deben ser distintos y pertenecer ambos a la misma \ent{EDICIÓN} (y el año de \attr{fecha} de partida debe corresponder al de dicha edición).
+  \item \textbf{Coherencia de premios:} El equipo premiado debe estar inscrito en la misma \ent{EDICIÓN} que otorga el \ent{PREMIO}.
+\end{enumerate}
+
+\subsubsection*{Apartado b) Transformación a esquemas relacionales}
+
+\begin{itemize}
+  \item \esqrel{EDICION}{\pk{anio}}
+  \item \esqrel{EQUIPO}{\pk{nombre, lugar\_origen}}
+  \item \esqrel{PERSONA}{\pk{DNI}, nombre, edad}
+  \item \esqrel{EQUIPO\_EDICION}{\pk{id\_inscripcion}, \fk{nombre\_equipo}, \fk{lugar\_origen}, \fk{anio}} \quad (clave alternativa única: $(\attr{nombre\_equipo}, \attr{lugar\_origen}, \attr{anio})$).
+  \item \esqrel{MIEMBRO\_EDICION}{\pk{\fk{DNI}, \fk{id\_inscripcion}}} \quad (para reforzar la restricción de un equipo por persona y año a nivel relacional, puede incluirse $\fk{anio}$ con clave alternativa o restricción sobre $(\attr{DNI}, \attr{anio})$).
+  \item \esqrel{PARTIDA}{\pk{fecha, lugar}, hora, \fk{id\_insc\_ganador}, \fk{id\_insc\_perdedor}}
+  \item \esqrel{PREMIO}{\pk{\fk{anio}, nombre\_premio}, cantidad, \fk{id\_insc\_ganador}}
+\end{itemize}
+\end{solucion}
+
+\subsection{Problema 2 (3 ptos.): Consultas SQL, Álgebra Relacional y Restricciones}
+
+\begin{enunciado}[1314-disbd-ordinario.pdf — Problema 2]
+La base de datos relacional cuyos esquemas se muestran contiene la información sobre los viajes que se realizan en una compañía de transporte y los vehículos que los realizan:
+\begin{itemize}
+  \item \esqrel{VIAJE}{\pk{fecha, hora, origen, destino}, duración}
+  \item \esqrel{VEHICULO}{\pk{matrícula}, nro\_plazas, categoría}
+  \item \esqrel{SERVICIO}{\pk{\fk{fecha}, \fk{hora}, \fk{origen}, \fk{destino}, \fk{matrícula}}}
+\end{itemize}
+Responder a las consultas siguientes, utilizando el lenguaje de consulta que se indica en cada caso:
+\begin{enumerate}
+  \item[\textbf{a)}] Destinos más populares (a los que se ha viajado más veces). \textit{SQL.}
+  \item[\textbf{b)}] Vehículos que se han usado en todos los trayectos (un trayecto se caracteriza por su origen y su destino). \textit{A.R.}
+  \item[\textbf{c)}] Trayectos que se han repetido en la misma fecha. \textit{A.R.}
+  \item[\textbf{d)}] Expresar en SQL la siguiente restricción: Un vehículo no puede hacer dos viajes en la misma fecha.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{Apartado a) Destinos más populares (SQL)}
+Se contabiliza el número de viajes registrados por destino en \rel{VIAJE} y se seleccionan aquellos destinos cuyo recuento iguala el máximo global (compatible con Oracle SQL estándar y gestionando posibles empates).
+
+\begin{sqlcode}[caption=Destinos más populares (SQL Oracle)]
+SELECT destino, COUNT(*) AS total_viajes
+FROM VIAJE
+GROUP BY destino
+HAVING COUNT(*) >= ALL (
+    SELECT COUNT(*)
+    FROM VIAJE
+    GROUP BY destino
+);
+\end{sqlcode}
+
+\begin{nota}[Criterio sobre \rel{VIAJE} frente a \rel{SERVICIO}]
+Si por «viajado más veces» se entendiera el número de servicios/vehículos asignados en lugar de expediciones programadas, bastaría sustituir \sql{FROM VIAJE} por \sql{FROM SERVICIO} manteniendo la misma estructura de agrupación.
+\end{nota}
+
+\subsubsection*{Apartado b) Vehículos usados en todos los trayectos (Álgebra Relacional)}
+Un trayecto queda definido por el par $(\text{origen}, \text{destino})$. Obtenemos el conjunto de todos los trayectos existentes en \rel{VIAJE} y aplicamos el operador de división ($\adiv$) sobre los pares $(\text{matrícula}, \text{origen}, \text{destino})$ presentes en \rel{SERVICIO}:
+\[
+\begin{aligned}
+\op{Trayectos} &\asig \aproy_{\text{origen},\, \text{destino}}(\rel{VIAJE}) \\
+\op{VehTray}   &\asig \aproy_{\text{matrícula},\, \text{origen},\, \text{destino}}(\rel{SERVICIO}) \\
+\op{MatRes}    &\asig \op{VehTray} \adiv \op{Trayectos} \\
+\op{Resultado} &\asig \rel{VEHICULO} \ajoin \op{MatRes}
+\end{aligned}
+\]
+(Sin el operador derivado $\adiv$, la consulta equivale a $\op{MatRes} \asig \aproy_{\text{matrícula}}(\op{VehTray}) - \aproy_{\text{matrícula}}\big((\aproy_{\text{matrícula}}(\op{VehTray}) \times \op{Trayectos}) - \op{VehTray}\big)$).
+
+\subsubsection*{Apartado c) Trayectos repetidos en la misma fecha (Álgebra Relacional)}
+Un trayecto $(\text{origen}, \text{destino})$ se ha repetido en una misma fecha cuando existen al menos dos tuplas en \rel{VIAJE} con igual $\text{fecha}$, $\text{origen}$ y $\text{destino}$, pero distinta $\text{hora}$:
+\[
+\begin{aligned}
+\op{V1} &\asig \aren_{\text{V1}(f_1,\, h_1,\, o_1,\, d_1,\, dur_1)}(\rel{VIAJE}) \\
+\op{V2} &\asig \aren_{\text{V2}(f_2,\, h_2,\, o_2,\, d_2,\, dur_2)}(\rel{VIAJE}) \\
+\op{TrayRep} &\asig \aproy_{o_1,\, d_1}\!\left(\op{V1} \ajoin_{f_1 = f_2 \;\land\; o_1 = o_2 \;\land\; d_1 = d_2 \;\land\; h_1 < h_2} \op{V2}\right)
+\end{aligned}
+\]
+
+\subsubsection*{Apartado d) Restricción: un vehículo no puede hacer dos viajes en la misma fecha (SQL)}
+Puesto que ambos atributos (\attr{matrícula} y \attr{fecha}) pertenecen a la misma tabla \rel{SERVICIO}, la restricción puede expresarse tanto mediante aserción estándar SQL-92 como mediante restricción de unicidad directa en el esquema de \rel{SERVICIO}:
+
+\begin{sqlcode}[caption=Restricción de a lo sumo un viaje por vehículo y fecha]
+-- 1) Forma declarativa mediante restricción UNIQUE en la tabla SERVICIO (soportada en Oracle):
+ALTER TABLE SERVICIO
+ADD CONSTRAINT uq_vehiculo_fecha UNIQUE (matricula, fecha);
+
+-- 2) Forma equivalente mediante aserción estándar SQL-92:
+CREATE ASSERTION ck_un_viaje_por_fecha
+CHECK (
+    NOT EXISTS (
+        SELECT matricula, fecha
+        FROM SERVICIO
+        GROUP BY matricula, fecha
+        HAVING COUNT(*) > 1
+    )
+);
+\end{sqlcode}
+\end{solucion}
+
+\subsection{Problema 3 (4 ptos.): Dependencias Funcionales y Normalización a \fn{3FN}}
+
+\begin{enunciado}[1314-disbd-ordinario.pdf — Problema 3]
+Sea la relación \rel{FACTORIA}, en la cual se almacena la información sobre las factorías de una determinada región. De cada factoría se guardan los datos de la empresa propietaria (nombre de la empresa, dirección de su sede principal y NIF). Cada factoría está caracterizada por un código de factoría que le asigna su empresa, tiene una dirección, y se guarda también la información sobre el año en que empezó a prestar servicio, actividad que se desarrolla en ella y número de trabajadores que tiene cada año.
+
+\esqrel{FACTORIA}{empresa\_propietaria, dir\_sede\_empresa, NIF\_empresa, código\_factoría, dir\_factoría, año\_puesta\_en\_marcha, actividad\_factoría, nro\_trabajadores, año}
+
+\textbf{a)} Indicar qué expresan las dependencias funcionales que se muestran:
+\begin{enumerate}
+  \item[\textbf{1)}] \df{\text{NIF\_empresa}}{\text{dir\_factoría}}: \textit{1.a)} Cada empresa tiene una única factoría. \textit{1.b)} Cada factoría es de una única empresa. \textit{1.c)} Una empresa puede tener varias factorías, y una factoría puede ser de varias empresas.
+  \item[\textbf{2)}] \df{\text{NIF\_empresa}, \text{dir\_factoría}}{\text{año\_puesta\_en\_marcha}}: \textit{2.a)} El año de puesta en marcha es el de la empresa (es el mismo para todas las factorías de una empresa). \textit{2.b)} El año de puesta en marcha es el de la factoría (es distinto para cada factoría), pero puede haber factorías de empresas diferentes que tengan la misma dirección. \textit{2.c)} El año de puesta en marcha es el de la factoría, pero no puede haber factorías que tengan la misma dirección, aunque sean de distintas empresas.
+\end{enumerate}
+
+\textbf{b)} Sea el conjunto de dependencias funcionales $F$:
+\[
+F = \left\{
+\begin{aligned}
+&\df{\text{NIF\_empresa}}{\text{empresa\_propietaria}, \text{dir\_sede\_empresa}}, \\
+&\df{\text{dir\_factoría}}{\text{año\_puesta\_en\_marcha}, \text{actividad\_factoría}, \text{NIF\_empresa}}, \\
+&\df{\text{dir\_factoría}, \text{año}}{\text{nro\_trabajadores}}, \\
+&\df{\text{dir\_factoría}}{\text{código\_factoría}}, \quad
+ \df{\text{código\_factoría}}{\text{dir\_factoría}}
+\end{aligned}
+\right\}
+\]
+\begin{enumerate}
+  \item[\textbf{b.1)}] Teniendo en cuenta $F$, indicar si las siguientes afirmaciones son CIERTAS o FALSAS:
+  \begin{enumerate}
+    \item[1)] El número de trabajadores en una factoría es estable, no varía a lo largo de los años.
+    \item[2)] Una empresa asigna un código único a cada factoría.
+    \item[3)] Cada factoría de una empresa tiene una dirección distinta (no hay dos factorías en la empresa que compartan la dirección).
+    \item[4)] No hay dos factorías con la misma dirección, incluso aunque sean de distintas empresas.
+    \item[5)] Una factoría puede dedicarse a varias actividades.
+  \end{enumerate}
+  \item[\textbf{b.2)}] Calcular las claves candidatas.
+  \item[\textbf{b.3)}] Normalizar a \fn{3FN}.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}
+\subsubsection*{Apartado a) Interpretación de dependencias funcionales}
+\begin{enumerate}
+  \item[\textbf{1)}] \textbf{Respuesta correcta: 1.a)} Dado un \attr{NIF\_empresa}, solo puede existir un único valor de \attr{dir\_factoría} asociado; por tanto, cada empresa posee a lo sumo una única factoría. (La opción 1.b correspondería a la dependencia inversa \df{\text{dir\_factoría}}{\text{NIF\_empresa}}).
+  \item[\textbf{2)}] \textbf{Respuesta correcta: 2.b)} Como el determinante completo es $(\text{NIF\_empresa}, \text{dir\_factoría})$ (sin que ninguno de los dos atributos por separado determine al año de puesta en marcha), el año es propio de la factoría de esa empresa y se admite que empresas distintas tengan factorías ubicadas en la misma dirección con distinto año de puesta en marcha.
+\end{enumerate}
+
+\subsubsection*{Apartado b.1) Evaluación de afirmaciones bajo $F$}
+\begin{enumerate}
+  \item[\textbf{1)}] \textbf{FALSA.} En $F$ aparece \df{\text{dir\_factoría}, \text{año}}{\text{nro\_trabajadores}} y $\ndf{\text{dir\_factoría}}{\text{nro\_trabajadores}}$, por lo que el número de trabajadores depende del año y puede variar de un año a otro.
+  \item[\textbf{2)}] \textbf{CIERTA.} Dado que $\df{\text{código\_factoría}}{\text{dir\_factoría}}$ y $\df{\text{dir\_factoría}}{\text{NIF\_empresa}}$, cada \attr{código\_factoría} identifica unívocamente una única factoría (y, en particular, una única factoría dentro de su empresa).
+  \item[\textbf{3)}] \textbf{CIERTA.} Por $\df{\text{dir\_factoría}}{\text{código\_factoría}}$, una misma dirección no puede corresponder a dos códigos de factoría distintos dentro de la empresa (ni fuera de ella).
+  \item[\textbf{4)}] \textbf{CIERTA.} Por $\df{\text{dir\_factoría}}{\text{código\_factoría}, \text{NIF\_empresa}}$, cada dirección determina un único código y una única empresa propietaria; luego no pueden existir dos factorías distintas con la misma dirección aunque pertenezcan a empresas diferentes.
+  \item[\textbf{5)}] \textbf{FALSA.} Según \df{\text{dir\_factoría}}{\text{actividad\_factoría}}, a cada factoría le corresponde un único valor de actividad.
+\end{enumerate}
+
+\subsubsection*{Apartado b.2) Cálculo de claves candidatas}
+Abreviamos los $9$ atributos de \rel{FACTORIA} como: $N=\text{NIF\_empresa}$, $E=\text{empresa\_propietaria}$, $S=\text{dir\_sede\_empresa}$, $C=\text{código\_factoría}$, $D=\text{dir\_factoría}$, $P=\text{año\_puesta\_en\_marcha}$, $A=\text{actividad\_factoría}$, $T=\text{nro\_trabajadores}$, $Y=\text{año}$.
+
+\begin{itemize}
+  \item El atributo $Y$ (\attr{año}) no figura en el lado derecho de ninguna DF de $F$, por lo que debe formar parte de toda clave candidata.
+  \item Ni $D$ ni $C$ pueden obtenerse salvo a través de $D \leftrightarrow C$; por tanto, toda clave candidata debe contener al menos a $D$ o a $C$.
+  \item Calculamos los cierres de $\{D, Y\}$ y $\{C, Y\}$:
+  \[
+  \begin{aligned}
+  \cierre{D, Y} &= \{D, Y, P, A, N, C, E, S, T\} = \text{todos los atributos de \rel{FACTORIA}}, \\
+  \cierre{C, Y} &= \{C, Y, D, P, A, N, E, S, T\} = \text{todos los atributos de \rel{FACTORIA}}.
+  \end{aligned}
+  \]
+  \item Ningún subconjunto propio ($\cierre{D}$, $\cierre{C}$ o $\cierre{Y}$) determina a todos los atributos (ni $\cierre{D}$ ni $\cierre{C}$ determinan $Y$ ni $T$, y $\cierre{Y}=\{Y\}$).
+\end{itemize}
+Por tanto, existen exactamente **dos claves candidatas**:
+\[
+K_1 = (\text{dir\_factoría},\, \text{año}), \qquad K_2 = (\text{código\_factoría},\, \text{año}).
+\]
+
+\subsubsection*{Apartado b.3) Normalización a \fn{3FN}}
+\begin{enumerate}
+  \item \textbf{Recubrimiento minimal $F_m$:} Descomponiendo los lados derechos en atributos simples, comprobando que no hay atributos extraños en $(\text{dir\_factoría}, \text{año}) \to \text{nro\_trabajadores}$ (pues ni $\cierre{D}$ ni $\cierre{Y}$ contienen $T$) y verificando que ninguna dependencia es deducible de las restantes, el conjunto $F$ ya constituye un recubrimiento minimal (agrupado por determinantes):
+  \[
+  \begin{aligned}
+  &\df{\text{NIF\_empresa}}{\text{empresa\_propietaria}, \text{dir\_sede\_empresa}} \\
+  &\text{dir\_factoría} \rightarrow \text{código\_factoría}, \text{año\_puesta\_en\_marcha}, \\
+  &\qquad\qquad\quad \text{actividad\_factoría}, \text{NIF\_empresa} \\
+  &\df{\text{código\_factoría}}{\text{dir\_factoría}} \\
+  &\df{\text{dir\_factoría}, \text{año}}{\text{nro\_trabajadores}}
+  \end{aligned}
+  \]
+  \item \textbf{Síntesis de Bernstein en \fn{3FN} (sin pérdida y preservando dependencias):} Puesto que \attr{dir\_factoría} y \attr{código\_factoría} son determinantes equivalentes ($D \leftrightarrow C$), se agrupan en una misma relación manteniendo uno como clave primaria y el otro como clave alternativa única:
+  \begin{itemize}
+    \item \esqrel{EMPRESA}{\pk{NIF\_empresa}, empresa\_propietaria, dir\_sede\_empresa}
+    \item \esqrel{FACTORIA\_INFO}{\pk{dir\_factoría}, código\_factoría, año\_puesta\_en\_marcha, actividad\_factoría, \fk{NIF\_empresa}} \quad (\attr{código\_factoría} es clave alternativa \texttt{UNIQUE}).
+    \item \esqrel{PLANTILLA\_ANUAL}{\pk{\fk{dir\_factoría}, año}, nro\_trabajadores}
+  \end{itemize}
+  \item \textbf{Comprobación:} Todas las relaciones están en \fn{3FN} (y de hecho también en \fn{FNBC}, ya que todo determinante no trivial es superclave en su respectiva relación); \rel{PLANTILLA\_ANUAL} contiene la clave candidata $(\text{dir\_factoría}, \text{año})$ y los enlaces por clave ajena garantizan la reunión sin pérdida y la preservación completa de $F$.
+\end{enumerate}
+\end{solucion}

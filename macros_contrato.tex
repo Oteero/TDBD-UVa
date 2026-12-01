@@ -1,0 +1,55 @@
+% CONTRATO DE MACROS Y ESTILOS (Ejercicios_LaTeX/preamble.tex) — <= 60 líneas
+% Cada archivo temas/ej_tema_0X.tex empieza por \chapter{...} (sin \documentclass).
+%
+% 1. NOTACIÓN RELACIONAL Y E/R (seguros en texto, matemáticas y títulos):
+%   \rel{NOMBRE}              -> Nombre de relación (versalitas negrita azul).
+%   \ent{Entidad}             -> Nombre de entidad (sans-serif negrita).
+%   \attr{atributo}           -> Nombre de atributo (sans-serif).
+%   \pk{clave}                -> Clave primaria (subrayada).
+%   \fk{ajena}                -> Clave ajena (cursiva + superíndice FK).
+%   \esqrel{REL}{\pk{id}, a}  -> Esquema relacional completo.
+%
+% 2. ÁLGEBRA RELACIONAL (modo matemático $...$ o \[...\]):
+%   \asel_{cond}(R)           -> Selección (\sigma).
+%   \aproy_{attrs}(R)         -> Proyección (\pi).
+%   \aren_{S(a,b)}(R)         -> Renombramiento (\rho).
+%   R \ajoin_{cond} S         -> Reunión natural / theta-join (\bowtie).
+%   R \aljoin_{cond} S        -> Outer join izquierdo.
+%   R \arjoin_{cond} S        -> Outer join derecho.
+%   R \afjoin_{cond} S        -> Full outer join.
+%   R \adiv S                 -> División (\div).
+%   \agrup_{G;\,F}(R)         -> Agrupación / agregación (\gamma).
+%   \op{Aux1} / \asig         -> Relación intermedia o operador / asignación (\leftarrow).
+%
+% 3. DISEÑO RELACIONAL Y NORMALIZACIÓN (texto o matemáticas):
+%   \df{X}{Y}                 -> Dependencia funcional X -> Y.
+%   \ndf{X}{Y}                -> No dependencia funcional X -/-> Y.
+%   \dfp[tipo]{X}{Y}          -> DF etiquetada (por defecto "parcial"; ej. [completa]).
+%   \cierre{X}                -> Cierre de atributos X^+.
+%   \fn{3FN}                  -> Forma normal destacada (1FN, 2FN, 3FN, FNBC).
+%
+% 4. SQL ORACLE Y CÓDIGO:
+%   \sql{SELECT ...}          -> SQL en línea (seguro en \section, tablas y cajas).
+%   \begin{sqlcode}[caption=...] ... \end{sqlcode} -> Bloque SQL Oracle con UTF-8.
+%
+% 5. ENTORNOS tcolorbox (título opcional entre corchetes [...], todos breakable):
+%   \begin{enunciado}[Origen / Título] ... \end{enunciado}
+%   \begin{solucion}[Título]           ... \end{solucion}
+%   \begin{nota}[Título]               ... \end{nota}
+%   \begin{pauta}[Título]              ... \end{pauta}
+%   \begin{aviso}[Título]              ... \end{aviso}
+%
+% 6. TABLAS DISPONIBLES: booktabs (\toprule, \midrule, \bottomrule),
+%   tabularx, array, multirow, longtable, caption.
+%
+% 7. TIKZ (librerías: babel, arrows.meta, positioning, shapes.*, fit, calc):
+%   Envolver diagramas en \begin{diagramatikz}[opciones] ... \end{diagramatikz}
+%   (centra y escala automáticamente a max width=\linewidth).
+%   Estilos E/R:
+%     entidad | entidad debil | relacion | relacion debil
+%     atributo | atributo clave | atributo multivaluado | atributo derivado
+%     jerarquia | linea er | flecha er | cardinalidad
+%   Estilos Arquitectura:
+%     arq caja | arq subcaja | arq contenedor | arq flecha
+%
+% 8. BIBLIOGRAFÍA: usar \cite{Connolly05}, \cite{Silberschatz06}, \cite{Elmasri02}.

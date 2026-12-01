@@ -1,0 +1,420 @@
+\chapter{El Modelo de Datos Relacional}
+
+\section{Ejercicios del boletín \texttt{ej-modelorelacional.pdf}}
+
+\subsection{Ejercicio 1: Identificación de restricciones en matrícula académica}
+
+\begin{enunciado}[ej-modelorelacional.pdf --- Ejercicio 1]
+Dadas las relaciones que siguen, que se han creado sin ninguna restricción, indicar en cada caso cuál es la restricción que habría evitado el problema que se describe. Expresar la restricción en SQL.
+\begin{itemize}
+    \item \esqrel{ALUMNO}{NIA, nombre}
+    \item \esqrel{ASIGNATURA}{código, nombre, titulación}
+    \item \esqrel{MATRICULA}{NIA, código, curso, calificación}
+\end{itemize}
+\begin{enumerate}[label=\alph*)]
+    \item Se ha detectado que la información de una asignatura está duplicada.
+    \item Se ha detectado un alumno matriculado dos veces en una asignatura en el mismo curso. En un caso su calificación es $7{,}0$ y en otro $5{,}0$.
+    \item Se han encontrado alumnos matriculados en asignaturas que no figuran en la base de datos.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 1]
+Dado que las tablas fueron creadas inicialmente sin restricciones, en \textbf{Oracle SQL DDL} cada restricción se incorpora mediante \sql{ALTER TABLE ... ADD CONSTRAINT ...} (o directamente en la sentencia \sql{CREATE TABLE}). A continuación se identifica, clasifica y justifica la restricción correspondiente a cada apartado.
+
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Información de una asignatura duplicada:}
+    \begin{itemize}
+        \item \textbf{Restricción principal (Integridad de entidad --- Clave primaria):} definir el atributo \attr{código} como \textbf{clave primaria} (\pk{código}) de la relación \rel{ASIGNATURA}. La integridad de entidad exige que el valor de la clave primaria sea \emph{único} (restricción de unicidad) y \emph{no nulo} (\sql{NOT NULL}), lo que impide almacenar dos tuplas que representen la misma asignatura identificada por el mismo código.
+        \item \textbf{Restricción complementaria (Unicidad / Clave alternativa):} si la duplicidad pudiera producirse asignando códigos distintos a la misma asignatura dentro de una misma titulación, se añade una restricción de \textbf{unicidad} (\sql{UNIQUE}) sobre el par $(\attr{nombre}, \attr{titulación})$.
+    \end{itemize}
+
+\begin{sqlcode}[caption=Oracle SQL DDL: clave primaria y unicidad en ASIGNATURA (Ej. 1a)]
+ALTER TABLE ASIGNATURA
+  ADD CONSTRAINT pk_asignatura PRIMARY KEY (codigo);
+
+-- Opcional si no pueden repetirse nombre y titulacion con distinto codigo:
+ALTER TABLE ASIGNATURA
+  ADD CONSTRAINT uq_asignatura_nom_tit UNIQUE (nombre, titulacion);
+\end{sqlcode}
+
+    \item \textbf{Alumno matriculado dos veces en una misma asignatura y curso con distinta calificación:}
+    \begin{itemize}
+        \item \textbf{Restricción (Integridad de entidad --- Clave primaria compuesta):} definir la terna $(\attr{NIA}, \attr{código}, \attr{curso})$ como \textbf{clave primaria} de la relación \rel{MATRICULA}. Al imponer unicidad y no nulidad sobre la combinación $(\attr{NIA}, \attr{código}, \attr{curso})$, un alumno solo puede tener una única tupla de matrícula (y, por tanto, una única calificación) para una misma asignatura en un curso determinado.
+        \item \textbf{Restricción complementaria de dominio:} aunque no evita por sí sola la duplicidad, conviene restringir el dominio de \attr{calificación} al intervalo $[0, 10]$ mediante una restricción \sql{CHECK} (admitiendo \sql{NULL} mientras no esté evaluada).
+    \end{itemize}
+
+\begin{sqlcode}[caption=Oracle SQL DDL: clave primaria compuesta y dominio en MATRICULA (Ej. 1b)]
+ALTER TABLE MATRICULA
+  ADD CONSTRAINT pk_matricula PRIMARY KEY (NIA, codigo, curso);
+
+ALTER TABLE MATRICULA
+  ADD CONSTRAINT chk_matricula_calif CHECK (calificacion BETWEEN 0 AND 10);
+\end{sqlcode}
+
+    \item \textbf{Alumnos matriculados en asignaturas inexistentes en la base de datos:}
+    \begin{itemize}
+        \item \textbf{Restricción (Integridad referencial --- Clave ajena):} definir \attr{código} en \rel{MATRICULA} como \textbf{clave ajena} (\fk{código}) que referencia a \rel{ASIGNATURA}(\pk{código}). Esto garantiza que todo valor no nulo de \attr{código} en \rel{MATRICULA} debe existir previamente como clave primaria en \rel{ASIGNATURA}, evitando tuplas huérfanas.
+        \item \textbf{Requisito previo y simetría:} en Oracle SQL, para poder referenciar a \rel{ASIGNATURA}(\attr{código}) mediante \sql{FOREIGN KEY}, dicha columna debe poseer previamente una restricción \sql{PRIMARY KEY} o \sql{UNIQUE} (garantizada en el apartado a)). De forma análoga, para evitar matrículas de alumnos inexistentes, debe definirse la clave primaria en \rel{ALUMNO}(\pk{NIA}) y la clave ajena \rel{MATRICULA}(\fk{NIA}) $\rightarrow$ \rel{ALUMNO}(\pk{NIA}).
+    \end{itemize}
+
+\begin{sqlcode}[caption=Oracle SQL DDL: integridad referencial en MATRICULA (Ej. 1c)]
+-- Requisito previo en ASIGNATURA (apartado a) y ALUMNO:
+ALTER TABLE ALUMNO
+  ADD CONSTRAINT pk_alumno PRIMARY KEY (NIA);
+
+-- Restriccion que evita el problema descrito en el apartado c):
+ALTER TABLE MATRICULA
+  ADD CONSTRAINT fk_matricula_asignatura
+  FOREIGN KEY (codigo) REFERENCES ASIGNATURA(codigo);
+
+-- Complemento de integridad referencial hacia ALUMNO:
+ALTER TABLE MATRICULA
+  ADD CONSTRAINT fk_matricula_alumno
+  FOREIGN KEY (NIA) REFERENCES ALUMNO(NIA);
+\end{sqlcode}
+\end{enumerate}
+
+El esquema relacional completo resultante con sus claves primarias y ajenas queda:
+\begin{itemize}
+    \item \esqrel{ALUMNO}{\pk{NIA}, nombre}
+    \item \esqrel{ASIGNATURA}{\pk{código}, nombre, titulación}
+    \item \esqrel{MATRICULA}{\pk{\fk{NIA}, \fk{código}, curso}, calificación}
+\end{itemize}
+\end{solucion}
+
+\subsection{Ejercicio 2: Claves e integridad referencial en parcelas y poblaciones}
+
+\begin{enunciado}[ej-modelorelacional.pdf --- Ejercicio 2]
+Considerar la siguiente base de datos donde se almacenan los datos de las parcelas y los impuestos que deben pagar. Indicar cuáles deberían ser las claves primarias y claves ajenas en esta base de datos:
+\begin{itemize}
+    \item \esqrel{PARCELA}{Idparcela, superficie, tipo, Idpoblacion, impuesto}
+    \item \esqrel{POBLACION-GRANDE}{Idpoblacion, tasa-rustica, tasa-urbana}
+    \item \esqrel{POBLACION-MEDIA}{Idpoblacion, tasa-rustica, tasa-urbana}
+\end{itemize}
+Cada parcela paga un impuesto que se calcula en función de su superficie, del tipo de parcela (rústica o urbana) y de la tasa que la población en la que se encuentra aplica para ese tipo de parcela. Los datos sobre las poblaciones y las tasas que aplican se almacenan en dos tablas, una que contiene los de las poblaciones grandes y otra los de las poblaciones de tamaño medio.
+
+Indicar cuáles son las restricciones de integridad referencial que procede definir sobre esta base de datos.
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 2]
+\subsubsection*{1. Claves primarias (Integridad de entidad)}
+Cada relación representa un conjunto de entidades identificables por su identificador único:
+\begin{itemize}
+    \item En \rel{PARCELA}: \pk{Idparcela}.
+    \item En \rel{POBLACION-GRANDE}: \pk{Idpoblacion}.
+    \item En \rel{POBLACION-MEDIA}: \pk{Idpoblacion}.
+\end{itemize}
+
+\subsubsection*{2. Claves ajenas e integridad referencial (referencia disyuntiva)}
+En \rel{PARCELA}, el atributo \attr{Idpoblacion} actúa conceptualmente como \textbf{clave ajena} (\fk{Idpoblacion}), ya que toda parcela debe ubicarse en una población existente para poder determinar la tasa aplicable. Sin embargo, al haberse particionado las poblaciones en dos relaciones distintas (\rel{POBLACION-GRANDE} y \rel{POBLACION-MEDIA}), surge un caso especial de \textbf{integridad referencial disyuntiva (exclusiva)}:
+\begin{itemize}
+    \item \textbf{Por qué no bastan dos \sql{FOREIGN KEY} simultáneas:} si en SQL se declarasen dos restricciones \sql{FOREIGN KEY} sobre \rel{PARCELA}(\attr{Idpoblacion}) apuntando una a \rel{POBLACION-GRANDE} y otra a \rel{POBLACION-MEDIA}, el SGBD exigiría que la población existiera en \emph{ambas} tablas a la vez (conjunción $\land$), lo cual es contradictorio porque una población no puede ser simultáneamente grande y de tamaño medio.
+    \item \textbf{Restricción de integridad referencial disyuntiva (de arco):} todo valor de \attr{Idpoblacion} en \rel{PARCELA} (que además debe ser \sql{NOT NULL}) debe existir en $\aproy_{\attr{Idpoblacion}}(\rel{POBLACION-GRANDE})$ \textbf{o} en $\aproy_{\attr{Idpoblacion}}(\rel{POBLACION-MEDIA})$:
+    \[
+    \begin{aligned}
+        \aproy_{\attr{Idpoblacion}}(\rel{PARCELA}) \subseteq\;& \aproy_{\attr{Idpoblacion}}(\rel{POBLACION-GRANDE}) \\
+        &\cup \aproy_{\attr{Idpoblacion}}(\rel{POBLACION-MEDIA}).
+    \end{aligned}
+    \]
+    \item \textbf{Restricción de disjunción entre poblaciones:} ninguna población puede figurar en ambas tablas a la vez:
+    \[
+        \aproy_{\attr{Idpoblacion}}(\rel{POBLACION-GRANDE}) \cap \aproy_{\attr{Idpoblacion}}(\rel{POBLACION-MEDIA}) = \emptyset.
+    \]
+\end{itemize}
+
+\subsubsection*{3. Restricciones de dominio y de usuario (atributo derivado)}
+\begin{itemize}
+    \item \textbf{Dominio:} en \rel{PARCELA}, \attr{tipo} solo puede tomar los valores \texttt{'RUSTICA'} o \texttt{'URBANA'} (\sql{CHECK} + \sql{NOT NULL}), y \attr{superficie}, \attr{impuesto}, \attr{tasa-rustica} y \attr{tasa-urbana} deben ser positivos o no negativos.
+    \item \textbf{Usuario (consistencia de atributo derivado):} \attr{impuesto} depende funcionalmente de \attr{superficie}, \attr{tipo} y la tasa correspondiente en \rel{POBLACION-GRANDE} o \rel{POBLACION-MEDIA} ($\attr{impuesto} = \attr{superficie} \times \text{tasa}$).
+\end{itemize}
+
+\subsubsection*{4. Expresión en Oracle SQL DDL}
+Oracle SQL no permite subconsultas en cláusulas \sql{CHECK} ni soporta \sql{CREATE ASSERTION}. Si se respeta exactamente el esquema original de tres tablas, las claves primarias y restricciones de dominio se declaran en el DDL de tablas, mientras que la integridad referencial disyuntiva, la disjunción entre tablas de población y el cálculo/validación del impuesto deben implementarse mediante \textbf{disparadores (\sql{TRIGGER})}:
+
+\begin{sqlcode}[caption=Oracle SQL DDL: tablas con PK y CHECK de dominio (Ej. 2)]
+CREATE TABLE POBLACION_GRANDE (
+  Idpoblacion  NUMBER(10)   CONSTRAINT pk_pob_grande PRIMARY KEY,
+  tasa_rustica NUMBER(10,4) NOT NULL CONSTRAINT chk_pg_tr CHECK (tasa_rustica >= 0),
+  tasa_urbana  NUMBER(10,4) NOT NULL CONSTRAINT chk_pg_tu CHECK (tasa_urbana  >= 0)
+);
+
+CREATE TABLE POBLACION_MEDIA (
+  Idpoblacion  NUMBER(10)   CONSTRAINT pk_pob_media PRIMARY KEY,
+  tasa_rustica NUMBER(10,4) NOT NULL CONSTRAINT chk_pm_tr CHECK (tasa_rustica >= 0),
+  tasa_urbana  NUMBER(10,4) NOT NULL CONSTRAINT chk_pm_tu CHECK (tasa_urbana  >= 0)
+);
+
+CREATE TABLE PARCELA (
+  Idparcela   NUMBER(10)   CONSTRAINT pk_parcela PRIMARY KEY,
+  superficie  NUMBER(12,2) NOT NULL CONSTRAINT chk_parc_sup CHECK (superficie > 0),
+  tipo        VARCHAR2(10) NOT NULL CONSTRAINT chk_parc_tipo CHECK (tipo IN ('RUSTICA', 'URBANA')),
+  Idpoblacion NUMBER(10)   NOT NULL,
+  impuesto    NUMBER(14,2) NOT NULL CONSTRAINT chk_parc_imp CHECK (impuesto >= 0)
+);
+\end{sqlcode}
+
+\begin{sqlcode}[caption=Oracle SQL: disparadores para integridad referencial disyuntiva y disjunción (Ej. 2)]
+-- 1. Garantiza que Idpoblacion de PARCELA exista en POBLACION_GRANDE o en POBLACION_MEDIA
+--    y valida/calcula el atributo derivado impuesto.
+CREATE OR REPLACE TRIGGER trg_parcela_ir_disyuntiva
+BEFORE INSERT OR UPDATE OF Idpoblacion, superficie, tipo, impuesto ON PARCELA
+FOR EACH ROW
+DECLARE
+  v_tr NUMBER;
+  v_tu NUMBER;
+  v_encontrada BOOLEAN := FALSE;
+BEGIN
+  BEGIN
+    SELECT tasa_rustica, tasa_urbana INTO v_tr, v_tu
+      FROM POBLACION_GRANDE
+     WHERE Idpoblacion = :NEW.Idpoblacion;
+    v_encontrada := TRUE;
+  EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+      BEGIN
+        SELECT tasa_rustica, tasa_urbana INTO v_tr, v_tu
+          FROM POBLACION_MEDIA
+         WHERE Idpoblacion = :NEW.Idpoblacion;
+        v_encontrada := TRUE;
+      EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+          v_encontrada := FALSE;
+      END;
+  END;
+
+  IF NOT v_encontrada THEN
+    RAISE_APPLICATION_ERROR(-20001,
+      'Integridad referencial violada: Idpoblacion no existe en POBLACION_GRANDE ni POBLACION_MEDIA.');
+  END IF;
+
+  IF :NEW.tipo = 'RUSTICA' THEN
+    :NEW.impuesto := ROUND(:NEW.superficie * v_tr, 2);
+  ELSE
+    :NEW.impuesto := ROUND(:NEW.superficie * v_tu, 2);
+  END IF;
+END;
+/
+
+-- 2. Impide borrar una poblacion si tiene parcelas asociadas (restriccion RESTRICT).
+CREATE OR REPLACE TRIGGER trg_pob_grande_no_borrar
+BEFORE DELETE OR UPDATE OF Idpoblacion ON POBLACION_GRANDE
+FOR EACH ROW
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt FROM PARCELA WHERE Idpoblacion = :OLD.Idpoblacion;
+  IF v_cnt > 0 THEN
+    RAISE_APPLICATION_ERROR(-20002, 'Existen parcelas asociadas a esta poblacion grande.');
+  END IF;
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_pob_media_no_borrar
+BEFORE DELETE OR UPDATE OF Idpoblacion ON POBLACION_MEDIA
+FOR EACH ROW
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt FROM PARCELA WHERE Idpoblacion = :OLD.Idpoblacion;
+  IF v_cnt > 0 THEN
+    RAISE_APPLICATION_ERROR(-20003, 'Existen parcelas asociadas a esta poblacion media.');
+  END IF;
+END;
+/
+
+-- 3. Disjuncion entre POBLACION_GRANDE y POBLACION_MEDIA:
+CREATE OR REPLACE TRIGGER trg_pob_grande_disjunta
+BEFORE INSERT OR UPDATE OF Idpoblacion ON POBLACION_GRANDE
+FOR EACH ROW
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt FROM POBLACION_MEDIA WHERE Idpoblacion = :NEW.Idpoblacion;
+  IF v_cnt > 0 THEN
+    RAISE_APPLICATION_ERROR(-20004, 'La poblacion ya existe en POBLACION_MEDIA.');
+  END IF;
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_pob_media_disjunta
+BEFORE INSERT OR UPDATE OF Idpoblacion ON POBLACION_MEDIA
+FOR EACH ROW
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt FROM POBLACION_GRANDE WHERE Idpoblacion = :NEW.Idpoblacion;
+  IF v_cnt > 0 THEN
+    RAISE_APPLICATION_ERROR(-20005, 'La poblacion ya existe en POBLACION_GRANDE.');
+  END IF;
+END;
+/
+\end{sqlcode}
+
+\begin{nota}[Alternativa de diseño relacional con clave ajena declarativa estándar]
+En un rediseño limpio del esquema, la forma idiomática de permitir una \sql{FOREIGN KEY} declarativa estándar consiste en unificar ambas tablas en una supertabla \esqrel{POBLACION}{\pk{Idpoblacion}, tamano, tasa-rustica, tasa-urbana} con \sql{CHECK (tamano IN ('GRANDE', 'MEDIA'))} (o bien usar dos columnas anulables \attr{Idpob\_grande} e \attr{Idpob\_media} en \rel{PARCELA} con una restricción \sql{CHECK} de arco exclusivo), lo que elimina la necesidad de disparadores para la integridad referencial.
+\end{nota}
+\end{solucion}
+
+\subsection{Ejercicio 3: Restricciones en puestos de trabajo y titulados}
+
+\begin{enunciado}[ej-modelorelacional.pdf --- Ejercicio 3]
+El siguiente esquema relacional, que representa información relativa a diferentes puestos de trabajo ofertados por empresas, para los que se contrata a titulados en diversas titulaciones, teniendo en cuenta que para cubrir un puesto de trabajo se requiere poseer una determinada titulación. Indicar cómo modelar en esta base de datos relacional las restricciones que se indican.
+\begin{itemize}
+    \item \esqrel{PUESTO-TRABAJO}{Código-Puesto, Empresa, Sueldo, DNI-Contratado}
+    \item \esqrel{TITULADO}{DNI-Titulado, Nombre, Apellidos, Dirección}
+    \item \esqrel{TITULACION}{Iden-Titulación, Nombre, Plan}
+    \item \esqrel{TENER}{DNI-Titulado, Iden-Titulación, Universidad, Año}
+    \item \esqrel{REQUERIR}{Código-Puesto, Iden-Titulación}
+\end{itemize}
+\begin{enumerate}[label=\alph*)]
+    \item Todas las titulaciones que se requieren en un puesto de trabajo tienen que figurar en el listado de titulaciones.
+    \item No puede figurar un titulado en una titulación que no está en el listado de titulaciones.
+    \item Todas las personas contratadas en algún puesto de trabajo figuran en la base de datos como titulados.
+    \item Todos los titulados están contratados en algún puesto de trabajo.
+\end{enumerate}
+(\emph{¡Atención! Alguna de las restricciones del último ejercicio no es ni integridad de entidad ni integridad referencial.})
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 3]
+En primer lugar, establecemos las claves primarias (integridad de entidad) y las claves ajenas estructurales de todas las relaciones del esquema:
+\begin{itemize}
+    \item \esqrel{PUESTO-TRABAJO}{\pk{Código-Puesto}, Empresa, Sueldo, \fk{DNI-Contratado}}
+    \item \esqrel{TITULADO}{\pk{DNI-Titulado}, Nombre, Apellidos, Dirección}
+    \item \esqrel{TITULACION}{\pk{Iden-Titulación}, Nombre, Plan}
+    \item \esqrel{TENER}{\pk{\fk{DNI-Titulado}, \fk{Iden-Titulación}}, Universidad, Año}
+    \item \esqrel{REQUERIR}{\pk{\fk{Código-Puesto}, \fk{Iden-Titulación}}}
+\end{itemize}
+
+A continuación se analiza cada apartado:
+
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Todas las titulaciones requeridas en un puesto deben figurar en el listado de titulaciones:}
+    \begin{itemize}
+        \item \textbf{Tipo de restricción:} \textbf{Integridad referencial} (clave ajena).
+        \item \textbf{Justificación:} todo valor de \attr{Iden-Titulación} presente en \rel{REQUERIR} debe existir en \rel{TITULACION}(\pk{Iden-Titulación}):
+        \[
+            \aproy_{\attr{Iden-Titulación}}(\rel{REQUERIR}) \subseteq \aproy_{\attr{Iden-Titulación}}(\rel{TITULACION}).
+        \]
+        (Además, \attr{Código-Puesto} en \rel{REQUERIR} es clave ajena a \rel{PUESTO-TRABAJO}(\pk{Código-Puesto})).
+    \end{itemize}
+
+    \item \textbf{No puede figurar un titulado en una titulación que no esté en el listado:}
+    \begin{itemize}
+        \item \textbf{Tipo de restricción:} \textbf{Integridad referencial} (clave ajena).
+        \item \textbf{Justificación:} todo valor de \attr{Iden-Titulación} presente en \rel{TENER} debe existir en \rel{TITULACION}(\pk{Iden-Titulación}):
+        \[
+            \aproy_{\attr{Iden-Titulación}}(\rel{TENER}) \subseteq \aproy_{\attr{Iden-Titulación}}(\rel{TITULACION}).
+        \]
+        (Complementariamente, \attr{DNI-Titulado} en \rel{TENER} es clave ajena a \rel{TITULADO}(\pk{DNI-Titulado})).
+    \end{itemize}
+
+    \item \textbf{Todas las personas contratadas en algún puesto figuran como titulados:}
+    \begin{itemize}
+        \item \textbf{Tipo de restricción:} \textbf{Integridad referencial} (clave ajena).
+        \item \textbf{Justificación:} todo valor no nulo de \attr{DNI-Contratado} en \rel{PUESTO-TRABAJO} debe existir en \rel{TITULADO}(\pk{DNI-Titulado}):
+        \[
+        \begin{aligned}
+            \aproy_{\attr{DNI-Contratado}}\bigl(\asel_{\attr{DNI-Contratado} \neq \text{NULL}}&(\rel{PUESTO-TRABAJO})\bigr) \\
+            &\subseteq \aproy_{\attr{DNI-Titulado}}(\rel{TITULADO}).
+        \end{aligned}
+        \]
+        Si un puesto de trabajo puede estar temporalmente vacante, la columna \attr{DNI-Contratado} admitirá \sql{NULL}; en caso contrario, se añadirá \sql{NOT NULL}.
+    \end{itemize}
+
+    \item \textbf{Todos los titulados están contratados en algún puesto de trabajo:}
+    \begin{itemize}
+        \item \textbf{Tipo de restricción:} \textbf{Restricción de usuario / aserción global} (participación total o inclusión inversa). \textbf{NO es integridad de entidad ni integridad referencial estándar mediante \sql{FOREIGN KEY}}.
+        \item \textbf{Justificación:} exige la inclusión inversa respecto al apartado c):
+        \[
+            \aproy_{\attr{DNI-Titulado}}(\rel{TITULADO}) \subseteq \aproy_{\attr{DNI-Contratado}}(\rel{PUESTO-TRABAJO}).
+        \]
+        No puede modelarse mediante una clave ajena en \rel{TITULADO}(\attr{DNI-Titulado}) $\rightarrow$ \rel{PUESTO-TRABAJO}(\attr{DNI-Contratado}) por dos motivos:
+        \begin{enumerate}[label=\arabic*.]
+            \item \attr{DNI-Contratado} no es clave candidata ni única en \rel{PUESTO-TRABAJO} (un mismo titulado puede desempeñar más de un puesto, y un puesto vacante tendría valor \sql{NULL}), mientras que SQL exige que el destino de una \sql{FOREIGN KEY} sea \sql{PRIMARY KEY} o \sql{UNIQUE}.
+            \item Incluso si fuera único, crearía una dependencia referencial mutua (circular) entre \rel{TITULADO} y \rel{PUESTO-TRABAJO} que impediría las inserciones iniciales sin diferir restricciones.
+        \end{enumerate}
+        \item \textbf{Implementación en SQL:} en el estándar SQL-92 se expresa con \sql{CREATE ASSERTION}. En \textbf{Oracle SQL}, que no implementa aserciones globales, se implementa mediante una \textbf{vista materializada con refresco \sql{ON COMMIT} y restricción \sql{CHECK}} (o mediante \textbf{disparadores compuestos} \sql{AFTER STATEMENT}). La solución con vista materializada \sql{ON COMMIT} es declarativa y evita errores de tabla mutante.
+    \end{itemize}
+\end{enumerate}
+
+\begin{sqlcode}[caption={Oracle SQL DDL: esquema completo y apartados a), b), c) y d) (Ej. 3)}]
+CREATE TABLE TITULADO (
+  DNI_Titulado VARCHAR2(15) CONSTRAINT pk_titulado PRIMARY KEY,
+  Nombre       VARCHAR2(60) NOT NULL,
+  Apellidos    VARCHAR2(80) NOT NULL,
+  Direccion    VARCHAR2(150)
+);
+
+CREATE TABLE TITULACION (
+  Iden_Titulacion VARCHAR2(20) CONSTRAINT pk_titulacion PRIMARY KEY,
+  Nombre          VARCHAR2(100) NOT NULL,
+  Plan            VARCHAR2(30)  NOT NULL
+);
+
+CREATE TABLE PUESTO_TRABAJO (
+  Codigo_Puesto  VARCHAR2(20) CONSTRAINT pk_puesto PRIMARY KEY,
+  Empresa        VARCHAR2(80) NOT NULL,
+  Sueldo         NUMBER(10,2) NOT NULL CONSTRAINT chk_puesto_sueldo CHECK (Sueldo > 0),
+  DNI_Contratado VARCHAR2(15),
+  -- Apartado c): integridad referencial hacia TITULADO
+  CONSTRAINT fk_puesto_titulado
+    FOREIGN KEY (DNI_Contratado) REFERENCES TITULADO(DNI_Titulado)
+);
+
+CREATE TABLE TENER (
+  DNI_Titulado    VARCHAR2(15),
+  Iden_Titulacion VARCHAR2(20),
+  Universidad     VARCHAR2(100) NOT NULL,
+  Anio            NUMBER(4)     NOT NULL CONSTRAINT chk_tener_anio CHECK (Anio >= 1900),
+  CONSTRAINT pk_tener PRIMARY KEY (DNI_Titulado, Iden_Titulacion),
+  CONSTRAINT fk_tener_titulado
+    FOREIGN KEY (DNI_Titulado) REFERENCES TITULADO(DNI_Titulado),
+  -- Apartado b): integridad referencial hacia TITULACION
+  CONSTRAINT fk_tener_titulacion
+    FOREIGN KEY (Iden_Titulacion) REFERENCES TITULACION(Iden_Titulacion)
+);
+
+CREATE TABLE REQUERIR (
+  Codigo_Puesto   VARCHAR2(20),
+  Iden_Titulacion VARCHAR2(20),
+  CONSTRAINT pk_requerir PRIMARY KEY (Codigo_Puesto, Iden_Titulacion),
+  CONSTRAINT fk_req_puesto
+    FOREIGN KEY (Codigo_Puesto) REFERENCES PUESTO_TRABAJO(Codigo_Puesto),
+  -- Apartado a): integridad referencial hacia TITULACION
+  CONSTRAINT fk_req_titulacion
+    FOREIGN KEY (Iden_Titulacion) REFERENCES TITULACION(Iden_Titulacion)
+);
+
+-- Apartado d): todos los titulados deben estar contratados en algun puesto.
+-- En SQL-92 estandar se expresaria como:
+--   CREATE ASSERTION chk_todos_titulados_contratados CHECK (
+--     NOT EXISTS (
+--       SELECT 1 FROM TITULADO T
+--       WHERE NOT EXISTS (
+--         SELECT 1 FROM PUESTO_TRABAJO P
+--         WHERE P.DNI_Contratado = T.DNI_Titulado
+--       )
+--     )
+--   );
+-- En Oracle SQL DDL, se implementa declarativamente con vista materializada ON COMMIT:
+CREATE MATERIALIZED VIEW LOG ON TITULADO WITH ROWID;
+CREATE MATERIALIZED VIEW LOG ON PUESTO_TRABAJO WITH ROWID;
+
+CREATE MATERIALIZED VIEW mv_titulados_sin_puesto
+REFRESH FAST ON COMMIT AS
+SELECT COUNT(*) AS num_sin_puesto
+  FROM TITULADO T
+ WHERE NOT EXISTS (
+   SELECT 1
+     FROM PUESTO_TRABAJO P
+    WHERE P.DNI_Contratado = T.DNI_Titulado
+ );
+
+ALTER TABLE mv_titulados_sin_puesto
+  ADD CONSTRAINT chk_ningun_titulado_sin_puesto CHECK (num_sin_puesto = 0);
+\end{sqlcode}
+
+\begin{nota}[Restricción semántica adicional del enunciado]
+El enunciado indica también que \emph{``para cubrir un puesto de trabajo se requiere poseer una determinada titulación''}. Dicha regla constituye igualmente una \textbf{restricción de usuario} (inclusión de conjuntos de titulaciones: toda titulación requerida por un puesto en \rel{REQUERIR} debe constar en \rel{TENER} para el \attr{DNI-Contratado} asignado), implementable en Oracle SQL mediante un disparador o vista materializada \sql{ON COMMIT}.
+\end{nota}
+\end{solucion}

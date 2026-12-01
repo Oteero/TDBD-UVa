@@ -1,0 +1,535 @@
+\chapter{Álgebra Relacional}
+
+\section{Ejercicios del boletín \texttt{ej-algebra.pdf}}
+
+\subsection{Ejercicio 1: Productos y reclamaciones}
+
+\begin{enunciado}[ej-algebra.pdf --- Ejercicio 1]
+Las tablas que aparecen a continuación se han extraído de la base de datos de una empresa y almacenan los datos relativos a sus productos y reclamaciones. Realizar las consultas que se piden.
+\begin{itemize}
+    \item \esqrel{PRODUCTO}{nro\_serie, modelo}
+    \item \esqrel{MODELO}{nro\_modelo, duracion\_garantia, fecha\_salida\_mercado, descripción}
+    \item \esqrel{RECLAMACION}{producto, fecha, modelo, tipo\_reclamacion, cliente, direccion\_contacto}
+\end{itemize}
+\begin{enumerate}[label=\alph*)]
+    \item Datos de las reclamaciones hechas sobre productos del modelo \texttt{'M1'}.
+    \item Datos de los clientes que han puesto alguna reclamación de tipo \texttt{'R1'}.
+    \item Modelos que han recibido reclamaciones de tipo \texttt{'R1'}.
+    \item Clientes, con su dirección de contacto, que han hecho reclamaciones después del 1 de octubre de 2009.
+    \item Clientes, con su dirección de contacto, que han hecho reclamaciones después del 1 de octubre de 2009, sobre algún producto del modelo \texttt{'M1'}.
+    \item Modelos para los que aún no se ha recibido ninguna reclamación de tipo \texttt{'R1'}.
+    \item Reclamaciones cuya fecha y cliente coincide (mostrar los productos, fecha, y cliente).
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 1]
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Datos de las reclamaciones hechas sobre productos del modelo \texttt{'M1'}:}
+    Seleccionamos directamente las tuplas de \rel{RECLAMACION} cuyo atributo \attr{modelo} vale \texttt{'M1'}.
+    \[
+        \op{Resultado} \asig \asel_{\attr{modelo} = \text{'M1'}}(\rel{RECLAMACION})
+    \]
+
+    \item \textbf{Datos de los clientes que han puesto alguna reclamación de tipo \texttt{'R1'}:}
+    Primero filtramos las reclamaciones de tipo \texttt{'R1'} y después proyectamos los atributos relativos al cliente (\attr{cliente} y \attr{direccion\_contacto}).
+    \begin{align*}
+        \op{RecR1}     &\asig \asel_{\attr{tipo\_reclamacion} = \text{'R1'}}(\rel{RECLAMACION}) \\
+        \op{Resultado} &\asig \aproy_{\attr{cliente},\,\attr{direccion\_contacto}}(\op{RecR1})
+    \end{align*}
+
+    \item \textbf{Modelos que han recibido reclamaciones de tipo \texttt{'R1'}:}
+    Obtenemos los códigos de modelo en las reclamaciones de tipo \texttt{'R1'} y los reunimos con \rel{MODELO} para recuperar todos sus datos.
+    \begin{align*}
+        \op{ModR1}     &\asig \aproy_{\attr{modelo}}(\asel_{\attr{tipo\_reclamacion} = \text{'R1'}}(\rel{RECLAMACION})) \\
+        \op{Reunido}   &\asig \rel{MODELO} \ajoin_{\attr{nro\_modelo} = \attr{modelo}} \op{ModR1} \\
+        \op{Resultado} &\asig \aproy_{\attr{nro\_modelo},\,\attr{duracion\_garantia},\,\attr{fecha\_salida\_mercado},\,\attr{descripción}}(\op{Reunido})
+    \end{align*}
+
+    \item \textbf{Clientes, con su dirección de contacto, que han hecho reclamaciones después del 1 de octubre de 2009:}
+    Filtramos por fecha estrictamente posterior al 1 de octubre de 2009 y proyectamos los datos del cliente.
+    \begin{align*}
+        \op{RecPost}   &\asig \asel_{\attr{fecha} > \text{'2009-10-01'}}(\rel{RECLAMACION}) \\
+        \op{Resultado} &\asig \aproy_{\attr{cliente},\,\attr{direccion\_contacto}}(\op{RecPost})
+    \end{align*}
+
+    \item \textbf{Clientes, con su dirección de contacto, que han hecho reclamaciones después del 1 de octubre de 2009, sobre algún producto del modelo \texttt{'M1'}:}
+    Combinamos ambas condiciones en la selección sobre \rel{RECLAMACION} y proyectamos cliente y dirección.
+    \begin{align*}
+        \op{RecFilt}   &\asig \asel_{\attr{fecha} > \text{'2009-10-01'} \land \attr{modelo} = \text{'M1'}}(\rel{RECLAMACION}) \\
+        \op{Resultado} &\asig \aproy_{\attr{cliente},\,\attr{direccion\_contacto}}(\op{RecFilt})
+    \end{align*}
+
+    \item \textbf{Modelos para los que aún no se ha recibido ninguna reclamación de tipo \texttt{'R1'}:}
+    No basta con seleccionar $\attr{tipo\_reclamacion} \neq \text{'R1'}$, porque un modelo que tenga una reclamación \texttt{'R1'} y otra \texttt{'R2'} aparecería erróneamente. Se debe usar la diferencia de conjuntos: todos los modelos menos aquellos que sí han recibido alguna reclamación \texttt{'R1'}.
+    \begin{align*}
+        \op{TodosModelos} &\asig \aproy_{\attr{nro\_modelo}}(\rel{MODELO}) \\
+        \op{ModConR1}     &\asig \aproy_{\attr{modelo}}(\asel_{\attr{tipo\_reclamacion} = \text{'R1'}}(\rel{RECLAMACION})) \\
+        \op{ModelosConR1} &\asig \aren_{\op{ModelosConR1}(\attr{nro\_modelo})}(\op{ModConR1}) \\
+        \op{ModelosSinR1} &\asig \op{TodosModelos} - \op{ModelosConR1} \\
+        \op{Resultado}    &\asig \op{ModelosSinR1} \ajoin \rel{MODELO}
+    \end{align*}
+
+    \item \textbf{Reclamaciones cuya fecha y cliente coincide (mostrar los productos, fecha, y cliente):}
+    Realizamos una autorreunión de \rel{RECLAMACION} consigo misma igualando \attr{fecha} y \attr{cliente}, y exigiendo que correspondan a reclamaciones distintas (distinto producto o distinto tipo de reclamación). Proyectamos finalmente cada producto implicado junto con la fecha y el cliente (si se desean las parejas de productos en la misma tupla, se proyectarían $\attr{p1}, \attr{p2}, \attr{f1}, \attr{c1}$ con la condición $\attr{p1} < \attr{p2}$).
+    \begin{align*}
+        \op{R1}        &\asig \aren_{\op{R1}(\attr{p1},\,\attr{f1},\,\attr{m1},\,\attr{t1},\,\attr{c1},\,\attr{d1})}(\rel{RECLAMACION}) \\
+        \op{R2}        &\asig \aren_{\op{R2}(\attr{p2},\,\attr{f2},\,\attr{m2},\,\attr{t2},\,\attr{c2},\,\attr{d2})}(\rel{RECLAMACION}) \\
+        \op{Coinciden} &\asig \op{R1} \ajoin_{\attr{f1}=\attr{f2} \land \attr{c1}=\attr{c2} \land (\attr{p1} \neq \attr{p2} \lor \attr{t1} \neq \attr{t2})} \op{R2} \\
+        \op{Resultado} &\asig \aren_{\op{Resultado}(\attr{producto},\,\attr{fecha},\,\attr{cliente})}(\aproy_{\attr{p1},\,\attr{f1},\,\attr{c1}}(\op{Coinciden}))
+    \end{align*}
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 2: Gestión de un teatro}
+
+\begin{enunciado}[ej-algebra.pdf --- Ejercicio 2]
+Las tablas que aparecen a continuación se han extraído de la base de datos de un teatro. En ella se almacena información sobre las actuaciones programadas (fecha, obra y compañía que la representa), así como sobre las obras consideradas para la temporada (autor, director, compañía y responsable de la adaptación), aunque no estén en el programa. Realizar las consultas que se piden.
+\begin{itemize}
+    \item \esqrel{PROGRAMA}{obra, compañía, fecha-actuación}
+    \item \esqrel{PIEZA}{obra, compañía, director, autor, adaptación}
+\end{itemize}
+\begin{enumerate}[label=\alph*)]
+    \item Compañía, director y adaptación, así como actuaciones programadas de la obra \texttt{'Don Juan Tenorio'} de José Zorrilla.
+    \item Piezas incluidas en la programación que han sido adaptadas por \texttt{'Luis Pérez'}.
+    \item Piezas cuyo director coincide con el responsable de la adaptación.
+    \item Piezas cuyo director también es autor de alguna pieza, aunque no sea la misma que dirige.
+    \item Compañías que han representado dos obras distintas en la misma fecha.
+    \item Compañías cuyas obras no han sido incluidas en la programación.
+    \item Compañías que ofrecen representaciones con distintos directores.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 2]
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Compañía, director y adaptación, así como actuaciones programadas de la obra \texttt{'Don Juan Tenorio'} de José Zorrilla:}
+    Seleccionamos la obra y el autor en \rel{PIEZA} y hacemos una reunión externa por la izquierda ($\aljoin$) con \rel{PROGRAMA} sobre $(\attr{obra}, \attr{compañía})$, de modo que se muestren todas las compañías que preparan la pieza aunque alguna aún no tenga actuaciones programadas (con valor nulo en \attr{fecha-actuación}). Si se desearan exclusivamente las ya programadas, bastaría sustituir $\aljoin$ por $\ajoin$.
+    \begin{align*}
+        \op{DonJuan}   &\asig \asel_{\attr{obra}=\text{'Don Juan Tenorio'} \land \attr{autor}=\text{'José Zorrilla'}}(\rel{PIEZA}) \\
+        \op{Resultado} &\asig \aproy_{\attr{compañía},\,\attr{director},\,\attr{adaptación},\,\attr{fecha-actuación}}(\op{DonJuan} \aljoin \rel{PROGRAMA})
+    \end{align*}
+
+    \item \textbf{Piezas incluidas en la programación que han sido adaptadas por \texttt{'Luis Pérez'}:}
+    Filtramos en \rel{PIEZA} las adaptaciones de \texttt{'Luis Pérez'} y realizamos una semirreunión (reunión natural con la proyección de $(\attr{obra}, \attr{compañía})$ de \rel{PROGRAMA}) para conservar solo las piezas incluidas en el programa sin duplicar tuplas por múltiples fechas.
+    \begin{align*}
+        \op{PiezasLuis}  &\asig \asel_{\attr{adaptación}=\text{'Luis Pérez'}}(\rel{PIEZA}) \\
+        \op{Programadas} &\asig \aproy_{\attr{obra},\,\attr{compañía}}(\rel{PROGRAMA}) \\
+        \op{Resultado}   &\asig \op{PiezasLuis} \ajoin \op{Programadas}
+    \end{align*}
+
+    \item \textbf{Piezas cuyo director coincide con el responsable de la adaptación:}
+    Comparamos directamente ambos atributos en la relación \rel{PIEZA}.
+    \[
+        \op{Resultado} \asig \asel_{\attr{director} = \attr{adaptación}}(\rel{PIEZA})
+    \]
+
+    \item \textbf{Piezas cuyo director también es autor de alguna pieza, aunque no sea la misma que dirige:}
+    Obtenemos el conjunto de autores de \rel{PIEZA}, renombramos el atributo \attr{autor} a \attr{director} y lo reunimos naturalmente con \rel{PIEZA} para filtrar únicamente aquellas piezas cuyo director figura como autor de al menos una pieza.
+    \begin{align*}
+        \op{Autores}   &\asig \aren_{\op{Autores}(\attr{director})}(\aproy_{\attr{autor}}(\rel{PIEZA})) \\
+        \op{Resultado} &\asig \rel{PIEZA} \ajoin \op{Autores}
+    \end{align*}
+
+    \item \textbf{Compañías que han representado dos obras distintas en la misma fecha:}
+    Autorreunimos \rel{PROGRAMA} por \attr{compañía} y \attr{fecha-actuación}, exigiendo que el título de la obra sea distinto.
+    \begin{align*}
+        \op{P1}         &\asig \aren_{\op{P1}(\attr{obra1},\,\attr{compañía},\,\attr{fecha-actuación})}(\rel{PROGRAMA}) \\
+        \op{P2}         &\asig \aren_{\op{P2}(\attr{obra2},\,\attr{compañía},\,\attr{fecha-actuación})}(\rel{PROGRAMA}) \\
+        \op{MismaFecha} &\asig \asel_{\attr{obra1} \neq \attr{obra2}}(\op{P1} \ajoin \op{P2}) \\
+        \op{Resultado}  &\asig \aproy_{\attr{compañía}}(\op{MismaFecha})
+    \end{align*}
+
+    \item \textbf{Compañías cuyas obras no han sido incluidas en la programación:}
+    Calculamos todas las compañías que aparecen en \rel{PIEZA} y restamos las que tienen alguna obra incluida en \rel{PROGRAMA}.
+    \begin{align*}
+        \op{TodasComp} &\asig \aproy_{\attr{compañía}}(\rel{PIEZA}) \\
+        \op{CompProg}  &\asig \aproy_{\attr{compañía}}(\rel{PIEZA} \ajoin \rel{PROGRAMA}) \\
+        \op{Resultado} &\asig \op{TodasComp} - \op{CompProg}
+    \end{align*}
+
+    \item \textbf{Compañías que ofrecen representaciones con distintos directores:}
+    Obtenemos los pares $(\attr{compañía}, \attr{director})$ de las piezas que efectivamente figuran en \rel{PROGRAMA}, y mediante una autorreunión por \attr{compañía} comprobamos que existan al menos dos directores distintos.
+    \begin{align*}
+        \op{RepConDir} &\asig \aproy_{\attr{compañía},\,\attr{director}}(\rel{PROGRAMA} \ajoin \rel{PIEZA}) \\
+        \op{R1}        &\asig \aren_{\op{R1}(\attr{compañía},\,\attr{dir1})}(\op{RepConDir}) \\
+        \op{R2}        &\asig \aren_{\op{R2}(\attr{compañía},\,\attr{dir2})}(\op{RepConDir}) \\
+        \op{Resultado} &\asig \aproy_{\attr{compañía}}(\asel_{\attr{dir1} \neq \attr{dir2}}(\op{R1} \ajoin \op{R2}))
+    \end{align*}
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 3: Encuestas}
+
+\begin{enunciado}[ej-algebra.pdf --- Ejercicio 3]
+Las tablas que aparecen a continuación almacenan información sobre un proceso de obtención de datos a través de una encuesta. En ellas se almacenan los datos de cada pregunta (número único, texto y tipo de pregunta), a quién se ha realizado cada encuesta (DNI y nombre del encuestado), fecha en que se le hizo la encuesta y la respuesta de esa persona para cada pregunta. Realizar las consultas que se piden.
+\begin{itemize}
+    \item \esqrel{ENCUESTA}{nro\_encuesta, DNI\_encuestado, nombre\_encuestado, fecha}
+    \item \esqrel{RESPUESTA}{nro\_encuesta, nro\_pregunta, valor}
+    \item \esqrel{PREGUNTA}{nro\_pregunta, texto\_pregunta, tipo\_pregunta}
+\end{itemize}
+\begin{enumerate}[label=\alph*)]
+    \item Mostrar los datos de los encuestados el día 2 de enero de 2010.
+    \item Mostrar los datos de los encuestados el día 2 de enero de 2010 que han respondido \texttt{'NS/NC'} a alguna pregunta.
+    \item Mostrar los datos de las preguntas a las que nadie ha respondido \texttt{'NS/NC'}.
+    \item Mostrar los datos de los encuestados que han hecho más de una encuesta.
+    \item Mostrar las preguntas a las que todo el mundo ha respondido \texttt{'NS/NC'}.
+    \item Mostrar las preguntas que se han hecho en todas las encuestas.
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio 3]
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Datos de los encuestados el día 2 de enero de 2010:}
+    Seleccionamos las encuestas realizadas en esa fecha y proyectamos el DNI y el nombre del encuestado.
+    \begin{align*}
+        \op{EncFecha}  &\asig \asel_{\attr{fecha} = \text{'2010-01-02'}}(\rel{ENCUESTA}) \\
+        \op{Resultado} &\asig \aproy_{\attr{DNI\_encuestado},\,\attr{nombre\_encuestado}}(\op{EncFecha})
+    \end{align*}
+
+    \item \textbf{Datos de los encuestados el día 2 de enero de 2010 que han respondido \texttt{'NS/NC'} a alguna pregunta:}
+    Localizamos las encuestas del 2 de enero de 2010, localizamos las encuestas con alguna respuesta \texttt{'NS/NC'}, reunimos ambos conjuntos por \attr{nro\_encuesta} y proyectamos los datos del encuestado.
+    \begin{align*}
+        \op{EncFecha}  &\asig \asel_{\attr{fecha} = \text{'2010-01-02'}}(\rel{ENCUESTA}) \\
+        \op{RespNSNC}  &\asig \aproy_{\attr{nro\_encuesta}}(\asel_{\attr{valor} = \text{'NS/NC'}}(\rel{RESPUESTA})) \\
+        \op{Resultado} &\asig \aproy_{\attr{DNI\_encuestado},\,\attr{nombre\_encuestado}}(\op{EncFecha} \ajoin \op{RespNSNC})
+    \end{align*}
+
+    \item \textbf{Datos de las preguntas a las que nadie ha respondido \texttt{'NS/NC'}:}
+    Al conjunto de todas las preguntas registradas en \rel{PREGUNTA} le restamos las preguntas que han recibido alguna respuesta \texttt{'NS/NC'}, y reunimos con \rel{PREGUNTA} para obtener todos sus atributos.
+    \begin{align*}
+        \op{TodasPreg}   &\asig \aproy_{\attr{nro\_pregunta}}(\rel{PREGUNTA}) \\
+        \op{PregNSNC}    &\asig \aproy_{\attr{nro\_pregunta}}(\asel_{\attr{valor} = \text{'NS/NC'}}(\rel{RESPUESTA})) \\
+        \op{PregSinNSNC} &\asig \op{TodasPreg} - \op{PregNSNC} \\
+        \op{Resultado}   &\asig \op{PregSinNSNC} \ajoin \rel{PREGUNTA}
+    \end{align*}
+
+    \item \textbf{Datos de los encuestados que han hecho más de una encuesta:}
+    Proyectamos $(\attr{nro\_encuesta}, \attr{DNI\_encuestado})$ de \rel{ENCUESTA}, realizamos una autorreunión por \attr{DNI\_encuestado} exigiendo distinto número de encuesta, y finalmente reunimos con \rel{ENCUESTA} para recuperar el nombre del encuestado.
+    \begin{align*}
+        \op{EncDNI}       &\asig \aproy_{\attr{nro\_encuesta},\,\attr{DNI\_encuestado}}(\rel{ENCUESTA}) \\
+        \op{E1}           &\asig \aren_{\op{E1}(\attr{n1},\,\attr{DNI\_encuestado})}(\op{EncDNI}) \\
+        \op{E2}           &\asig \aren_{\op{E2}(\attr{n2},\,\attr{DNI\_encuestado})}(\op{EncDNI}) \\
+        \op{DNIMasDeUna}  &\asig \aproy_{\attr{DNI\_encuestado}}(\asel_{\attr{n1} \neq \attr{n2}}(\op{E1} \ajoin \op{E2})) \\
+        \op{Resultado}    &\asig \aproy_{\attr{DNI\_encuestado},\,\attr{nombre\_encuestado}}(\op{DNIMasDeUna} \ajoin \rel{ENCUESTA})
+    \end{align*}
+
+    \item \textbf{Preguntas a las que todo el mundo ha respondido \texttt{'NS/NC'}:}
+    Entendiendo \emph{todo el mundo} como el conjunto de todos los encuestados distintos ($\attr{DNI\_encuestado}$) presentes en \rel{ENCUESTA}, empleamos la \textbf{división relacional} ($\adiv$) sobre los pares $(\attr{nro\_pregunta}, \attr{DNI\_encuestado})$ que han respondido \texttt{'NS/NC'}. (Si se interpretara por encuesta en lugar de por persona, el divisor sería $\aproy_{\attr{nro\_encuesta}}(\rel{ENCUESTA})$ y el dividendo $\aproy_{\attr{nro\_pregunta},\,\attr{nro\_encuesta}}(\asel_{\attr{valor}=\text{'NS/NC'}}(\rel{RESPUESTA}))$).
+    \begin{align*}
+        \op{TodosEncuestados} &\asig \aproy_{\attr{DNI\_encuestado}}(\rel{ENCUESTA}) \\
+        \op{RespNSNC}         &\asig \asel_{\attr{valor} = \text{'NS/NC'}}(\rel{RESPUESTA}) \\
+        \op{PregPersonaNSNC}  &\asig \aproy_{\attr{nro\_pregunta},\,\attr{DNI\_encuestado}}(\op{RespNSNC} \ajoin \rel{ENCUESTA}) \\
+        \op{PregTodasPers}    &\asig \op{PregPersonaNSNC} \adiv \op{TodosEncuestados} \\
+        \op{Resultado}        &\asig \op{PregTodasPers} \ajoin \rel{PREGUNTA}
+    \end{align*}
+
+    \item \textbf{Preguntas que se han hecho en todas las encuestas:}
+    Proyectamos $(\attr{nro\_pregunta}, \attr{nro\_encuesta})$ de \rel{RESPUESTA} (prescindiendo de \attr{valor}) y dividimos por todas las encuestas de \rel{ENCUESTA}.
+    \begin{align*}
+        \op{TodasEncuestas} &\asig \aproy_{\attr{nro\_encuesta}}(\rel{ENCUESTA}) \\
+        \op{PregEnEncuesta} &\asig \aproy_{\attr{nro\_pregunta},\,\attr{nro\_encuesta}}(\rel{RESPUESTA}) \\
+        \op{PregEnTodas}    &\asig \op{PregEnEncuesta} \adiv \op{TodasEncuestas} \\
+        \op{Resultado}      &\asig \op{PregEnTodas} \ajoin \rel{PREGUNTA}
+    \end{align*}
+\end{enumerate}
+\end{solucion}
+
+\subsection{Ejercicio 4: Televisión por cable (con pautas de verificación)}
+
+\begin{enunciado}[ej-algebra.pdf y ej-algebra-pautas-ej4.pdf --- Ejercicio 4]
+Una empresa de televisión por cable ofrece un conjunto de canales a los cuales se pueden abonar los socios en función de la cuota que paguen. Además pueden ver el resto de canales (aunque no estén suscritos) en modo pago por visión. Para guardar esos datos se usa la siguiente base de datos relacional:
+\begin{itemize}
+    \item \esqrel{SOCIOS}{cod-socio, nombre, apellidos, tfno}
+    \item \esqrel{CANALES}{cod-canal, nombre, categoría, precio}
+    \item \esqrel{ABONADOS}{cod-socio, cod-canal}
+    \item \esqrel{VISTOS}{cod-socio, cod-canal, fecha}
+\end{itemize}
+Responder a las siguientes preguntas en Álgebra Relacional:
+\begin{enumerate}[label=\alph*)]
+    \item Obtener los canales a los que está abonado el socio \texttt{"Pedro Alonso"}.
+    \item Nombre de los canales que ha visto el socio \texttt{"Pedro Alonso"} a los que NO está abonado.
+    \item Canales que nadie ha visto y a los que nadie está abonado.
+    \item Nombre y apellidos de los socios abonados a todos los canales y que han visto todos ellos.
+    \item Nombre y apellidos de los socios que han visto todos los canales a los que están abonados.
+    \item Canales que sólo tienen un abonado.
+\end{enumerate}
+\end{enunciado}
+
+\begin{pauta}[Metodología de verificación (\texttt{ej-algebra-pautas-ej4.pdf})]
+Para comprobar la corrección de las expresiones en los apartados \textbf{c)}, \textbf{d)} y \textbf{e)}, se evita la colisión del atributo homónimo \attr{nombre} entre \rel{SOCIOS} y \rel{CANALES}, se proyecta \attr{fecha} antes de aplicar la división relacional sobre \rel{VISTOS}, y se traza la evaluación paso a paso sobre las instancias de prueba definidas en \texttt{ej-algebra-pautas-ej4.pdf}.
+\end{pauta}
+
+\begin{solucion}[Solución del Ejercicio 4]
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Canales a los que está abonado el socio \texttt{"Pedro Alonso"}:}
+    \emph{Atención:} tanto \rel{SOCIOS} como \rel{CANALES} contienen el atributo \attr{nombre}. Por ello, primero proyectamos únicamente \attr{cod-socio} tras filtrar a Pedro Alonso para que la reunión natural con \rel{ABONADOS} y \rel{CANALES} no colisione en \attr{nombre}.
+    \begin{align*}
+        \op{Socio}          &\asig \aproy_{\attr{cod-socio}}(\asel_{\attr{nombre}=\text{'Pedro'} \land \attr{apellidos}=\text{'Alonso'}}(\rel{SOCIOS})) \\
+        \op{CanalesAbonado} &\asig \aproy_{\attr{cod-canal}}(\op{Socio} \ajoin \rel{ABONADOS}) \\
+        \op{Resultado}      &\asig \op{CanalesAbonado} \ajoin \rel{CANALES}
+    \end{align*}
+
+    \item \textbf{Nombre de los canales que ha visto el socio \texttt{"Pedro Alonso"} a los que NO está abonado:}
+    Calculamos los pares $(\attr{cod-socio}, \attr{cod-canal})$ vistos por el socio, restamos los pares a los que está abonado (lo que además resuelve correctamente el caso hipotético de varios socios homónimos) y reunimos con \rel{CANALES} para proyectar su nombre.
+    \begin{align*}
+        \op{Socio}            &\asig \aproy_{\attr{cod-socio}}(\asel_{\attr{nombre}=\text{'Pedro'} \land \attr{apellidos}=\text{'Alonso'}}(\rel{SOCIOS})) \\
+        \op{VistosPedro}      &\asig \aproy_{\attr{cod-socio},\,\attr{cod-canal}}(\op{Socio} \ajoin \rel{VISTOS}) \\
+        \op{AbonadosPedro}    &\asig \aproy_{\attr{cod-socio},\,\attr{cod-canal}}(\op{Socio} \ajoin \rel{ABONADOS}) \\
+        \op{VistosNoAbonados} &\asig \aproy_{\attr{cod-canal}}(\op{VistosPedro} - \op{AbonadosPedro}) \\
+        \op{Resultado}        &\asig \aproy_{\attr{nombre}}(\op{VistosNoAbonados} \ajoin \rel{CANALES})
+    \end{align*}
+
+    \item \textbf{Canales que nadie ha visto y a los que nadie está abonado:}
+    Restamos al conjunto total de códigos de canal la unión de los canales vistos y los canales con algún abonado. (Si se desearan todos los atributos del canal, bastaría reunir $\op{C\_NOVISTOS\_NOABONADOS}$ con \rel{CANALES}).
+    \begin{align*}
+        \op{TodosCanales}            &\asig \aproy_{\attr{cod-canal}}(\rel{CANALES}) \\
+        \op{CanalesVistos}           &\asig \aproy_{\attr{cod-canal}}(\rel{VISTOS}) \\
+        \op{CanalesAbonados}         &\asig \aproy_{\attr{cod-canal}}(\rel{ABONADOS}) \\
+        \op{CanalesVisAb}            &\asig \op{CanalesVistos} \cup \op{CanalesAbonados} \\
+        \op{C\_NOVISTOS\_NOABONADOS} &\asig \op{TodosCanales} - \op{CanalesVisAb}
+    \end{align*}
+
+    \textbf{Verificación con la instancia propuesta en \texttt{ej-algebra-pautas-ej4.pdf} (apartado c):}
+
+    \begin{center}
+    \small
+    \begin{tabular}[t]{ll}
+        \toprule
+        \multicolumn{2}{c}{\rel{CANALES}} \\
+        \midrule
+        \pk{cod-canal} & nombre \\
+        \midrule
+        C1 & Canal 1 \\
+        C2 & Canal 2 \\
+        C3 & Canal 3 \\
+        C4 & Canal 4 \\
+        C5 & Canal 5 \\
+        \bottomrule
+    \end{tabular}
+    \quad
+    \begin{tabular}[t]{ll}
+        \toprule
+        \multicolumn{2}{c}{\rel{ABONADOS}} \\
+        \midrule
+        \pk{cod-socio} & \pk{cod-canal} \\
+        \midrule
+        S1 & C1 \\
+        S1 & C2 \\
+        S1 & C4 \\
+        S2 & C1 \\
+        S2 & C2 \\
+        \bottomrule
+    \end{tabular}
+    \quad
+    \begin{tabular}[t]{lll}
+        \toprule
+        \multicolumn{3}{c}{\rel{VISTOS}} \\
+        \midrule
+        \pk{cod-socio} & \pk{cod-canal} & \pk{fecha} \\
+        \midrule
+        S1 & C1 & 01/01/2012 \\
+        S1 & C2 & 01/01/2012 \\
+        S1 & C3 & 03/01/2012 \\
+        S2 & C1 & 01/01/2012 \\
+        S2 & C1 & 02/02/2012 \\
+        S2 & C2 & 03/01/2012 \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \begin{itemize}
+        \item $\op{TodosCanales} = \{\text{C1}, \text{C2}, \text{C3}, \text{C4}, \text{C5}\}$.
+        \item $\op{CanalesVistos} = \{\text{C1}, \text{C2}, \text{C3}\}$ y $\op{CanalesAbonados} = \{\text{C1}, \text{C2}, \text{C4}\}$.
+        \item $\op{CanalesVistos} \cup \op{CanalesAbonados} = \{\text{C1}, \text{C2}, \text{C3}, \text{C4}\}$.
+        \item $\op{C\_NOVISTOS\_NOABONADOS} = \{\text{C5}\}$, que coincide exactamente con el resultado esperado en la guía.
+    \end{itemize}
+
+    \item \textbf{Nombre y apellidos de los socios abonados a todos los canales y que han visto todos ellos:}
+    Aplicamos la división relacional sobre \rel{ABONADOS} y sobre la proyección sin fecha de \rel{VISTOS}. \emph{Es imprescindible proyectar $(\attr{cod-socio}, \attr{cod-canal})$ en \rel{VISTOS} antes de dividir}: si se dividiera directamente \rel{VISTOS} por $\op{TodosCanales}$, se exigiría que el socio hubiera visto todos los canales en la \emph{misma fecha}, fallando cuando los ve en días distintos.
+    \begin{align*}
+        \op{TodosCanales}   &\asig \aproy_{\attr{cod-canal}}(\rel{CANALES}) \\
+        \op{AbonadosTodos}  &\asig \rel{ABONADOS} \adiv \op{TodosCanales} \\
+        \op{VistosSinFecha} &\asig \aproy_{\attr{cod-socio},\,\attr{cod-canal}}(\rel{VISTOS}) \\
+        \op{VistoTodos}     &\asig \op{VistosSinFecha} \adiv \op{TodosCanales} \\
+        \op{SociosCumplen}  &\asig \op{AbonadosTodos} \cap \op{VistoTodos} \\
+        \op{SOCIOS\_TODOS}  &\asig \aproy_{\attr{nombre},\,\attr{apellidos}}(\op{SociosCumplen} \ajoin \rel{SOCIOS})
+    \end{align*}
+
+    \textbf{Verificación con la instancia propuesta en \texttt{ej-algebra-pautas-ej4.pdf} (apartados d y e):}
+
+    \begin{center}
+    \small
+    \begin{tabular}[t]{lll}
+        \toprule
+        \multicolumn{3}{c}{\rel{SOCIOS}} \\
+        \midrule
+        \pk{cod-socio} & nombre & apellidos \\
+        \midrule
+        S1 & Pedro & Alonso \\
+        S2 & Luis  & Torres \\
+        S3 & Ana   & Vega \\
+        S4 & Luis  & Montes \\
+        S5 & Pedro & Sanz \\
+        \bottomrule
+    \end{tabular}
+    \quad
+    \begin{tabular}[t]{ll}
+        \toprule
+        \multicolumn{2}{c}{\rel{ABONADOS}} \\
+        \midrule
+        \pk{cod-socio} & \pk{cod-canal} \\
+        \midrule
+        S1 & C1 \\
+        S1 & C2 \\
+        S1 & C3 \\
+        S1 & C4 \\
+        S1 & C5 \\
+        S2 & C1 \\
+        S2 & C2 \\
+        S3 & C1 \\
+        \bottomrule
+    \end{tabular}
+    \quad
+    \begin{tabular}[t]{lll}
+        \toprule
+        \multicolumn{3}{c}{\rel{VISTOS}} \\
+        \midrule
+        \pk{cod-socio} & \pk{cod-canal} & \pk{fecha} \\
+        \midrule
+        S1 & C1 & 01/01/2012 \\
+        S1 & C2 & 01/01/2012 \\
+        S1 & C3 & 03/01/2012 \\
+        S1 & C4 & 04/01/2012 \\
+        S1 & C5 & 04/01/2012 \\
+        S2 & C1 & 01/01/2012 \\
+        S2 & C1 & 02/02/2012 \\
+        S2 & C2 & 03/01/2012 \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    (La relación \rel{CANALES} contiene los mismos cinco canales C1--C5). Trazado para el apartado d):
+    \begin{itemize}
+        \item $\op{AbonadosTodos} = \{\text{S1}\}$ (solo S1 está abonado a los cinco canales C1--C5).
+        \item $\op{VistosSinFecha}$ contiene para S1 los cinco pares $(\text{S1}, \text{C1})\dots(\text{S1}, \text{C5})$ aunque vistos en fechas diferentes; para S2 solo C1 y C2. Luego $\op{VistoTodos} = \{\text{S1}\}$.
+        \item $\op{SociosCumplen} = \{\text{S1}\} \implies \op{SOCIOS\_TODOS} = \{(\text{Pedro}, \text{Alonso})\}$, coincidiendo exactamente con la guía.
+    \end{itemize}
+
+    \item \textbf{Nombre y apellidos de los socios que han visto todos los canales a los que están abonados:}
+    Como el conjunto de canales abonados varía para cada socio, no puede aplicarse una división directa por un divisor fijo. En su lugar aplicamos \textbf{doble negación}: hallamos los pares $(\attr{cod-socio}, \attr{cod-canal})$ de abonos no vistos ($\rel{ABONADOS} - \op{VistosSinFecha}$), proyectamos los socios incumplidores y los restamos del conjunto de socios con algún abono ($\aproy_{\attr{cod-socio}}(\rel{ABONADOS})$).
+    \emph{Nota metodológica:} se parte de $\aproy_{\attr{cod-socio}}(\rel{ABONADOS})$ y \emph{no} de $\aproy_{\attr{cod-socio}}(\rel{SOCIOS})$ para excluir a los socios sin ningún abono (como S4 y S5 en la instancia de prueba).
+    \begin{align*}
+        \op{VistosSinFecha}        &\asig \aproy_{\attr{cod-socio},\,\attr{cod-canal}}(\rel{VISTOS}) \\
+        \op{AbonadosNoVistos}      &\asig \rel{ABONADOS} - \op{VistosSinFecha} \\
+        \op{SociosIncumplen}       &\asig \aproy_{\attr{cod-socio}}(\op{AbonadosNoVistos}) \\
+        \op{SociosAbonados}        &\asig \aproy_{\attr{cod-socio}}(\rel{ABONADOS}) \\
+        \op{SociosCumplen}         &\asig \op{SociosAbonados} - \op{SociosIncumplen} \\
+        \op{SOCIOS\_VISTO\_ABONADOS} &\asig \aproy_{\attr{nombre},\,\attr{apellidos}}(\op{SociosCumplen} \ajoin \rel{SOCIOS})
+    \end{align*}
+
+    \textbf{Verificación con la instancia de \texttt{ej-algebra-pautas-ej4.pdf} (apartado e):}
+    \begin{itemize}
+        \item $\op{AbonadosNoVistos} = \{(\text{S3}, \text{C1})\}$ (S3 está abonado a C1 pero no lo ha visto).
+        \item $\op{SociosIncumplen} = \{\text{S3}\}$, mientras que $\op{SociosAbonados} = \{\text{S1}, \text{S2}, \text{S3}\}$.
+        \item $\op{SociosCumplen} = \{\text{S1}, \text{S2}\} \implies \op{SOCIOS\_VISTO\_ABONADOS} = \{(\text{Pedro}, \text{Alonso}), (\text{Luis}, \text{Torres})\}$, excluyendo a S3 (incumplidor) y a S4, S5 (no abonados), en exacta concordancia con el resultado de las pautas.
+    \end{itemize}
+
+    \item \textbf{Canales que sólo tienen un abonado:}
+    En Álgebra Relacional básica, identificamos primero los canales con \emph{dos o más} abonados mediante autorreunión de \rel{ABONADOS} exigiendo distinto \attr{cod-socio}, y los restamos de los canales que tienen al menos un abonado.
+    \begin{align*}
+        \op{Ab1}           &\asig \aren_{\op{Ab1}(\attr{s1},\,\attr{cod-canal})}(\rel{ABONADOS}) \\
+        \op{Ab2}           &\asig \aren_{\op{Ab2}(\attr{s2},\,\attr{cod-canal})}(\rel{ABONADOS}) \\
+        \op{MasDeUno}      &\asig \aproy_{\attr{cod-canal}}(\asel_{\attr{s1} \neq \attr{s2}}(\op{Ab1} \ajoin \op{Ab2})) \\
+        \op{ConAbonados}   &\asig \aproy_{\attr{cod-canal}}(\rel{ABONADOS}) \\
+        \op{UnSoloAbonado} &\asig \op{ConAbonados} - \op{MasDeUno} \\
+        \op{Resultado}     &\asig \op{UnSoloAbonado} \ajoin \rel{CANALES}
+    \end{align*}
+    (De forma equivalente en Álgebra Relacional extendida con agrupación: $\op{UnSoloAbonado} \asig \aproy_{\attr{cod-canal}}(\asel_{\attr{num}=1}(\agrup_{\attr{cod-canal};\,\text{COUNT}(\attr{cod-socio}) \to \attr{num}}(\rel{ABONADOS})))$.)
+\end{enumerate}
+\end{solucion}
+
+\section{Ejercicio evaluable (\texttt{ej-evaluable-algebra-1516.pdf})}
+
+\begin{enunciado}[ej-evaluable-algebra-1516.pdf --- Curso 15/16, Ejercicio Evaluable 1]
+Las tablas que aparecen a continuación almacenan información sobre grupos de interés (identificador, nombre, fecha, administrador del grupo, y tres descriptores que contienen los temas con los que se ha etiquetado el grupo), usuarios del sistema (identificador, nombre, fecha de alta en el sistema, dirección de contacto) y grupos a los que está suscrito cada usuario.
+\begin{itemize}
+    \item \esqrel{GRUPO\_INTERES}{Idgrupo, Nombre, Fecha\_creacion, Administrador}
+    \item \esqrel{DESCRIPTORES}{Idgrupo, D1, D2, D3}
+    \item \esqrel{USUARIOS}{IdUser, Nombre, Fecha\_alta, Dir\_contacto}
+    \item \esqrel{SUSCRIPCIONES}{IdUser, Idgrupo, Fecha\_suscripcion}
+\end{itemize}
+Realizar, en Álgebra Relacional, las consultas que se piden:
+\begin{enumerate}[label=\arabic*)]
+    \item Grupos (\attr{Idgrupo} y nombre) en los que está suscrito alguien con una fecha de suscripción anterior a la de creación del grupo.
+    \item Usuarios (\attr{idUser}) que han hecho todas sus suscripciones a grupos en la misma fecha.
+    \item Usuarios (\attr{idUser}) suscritos a todos los grupos que tienen el descriptor \texttt{'Programación'}.
+    \item Usuarios (\attr{idUser} y nombre) que no están suscritos a ningún grupo.
+    \item Nombre y fecha de creación de los grupos que coinciden en al menos dos descriptores.
+    \item Grupos (\attr{Idgrupo}, nombre del grupo, id y nombre del administrador) cuyo administrador aparece suscrito a otros grupos (distintos del que administra).
+\end{enumerate}
+\end{enunciado}
+
+\begin{solucion}[Solución del Ejercicio Evaluable 15/16]
+\begin{enumerate}[label=\arabic*)]
+    \item \textbf{Grupos (\attr{Idgrupo} y nombre) con alguna suscripción de fecha anterior a la creación del grupo:}
+    Reunimos naturalmente \rel{GRUPO\_INTERES} y \rel{SUSCRIPCIONES} por \attr{Idgrupo}, filtramos las tuplas anómalas donde $\attr{Fecha\_suscripcion} < \attr{Fecha\_creacion}$ y proyectamos el identificador y nombre del grupo.
+    \begin{align*}
+        \op{UnionGS}   &\asig \rel{GRUPO\_INTERES} \ajoin \rel{SUSCRIPCIONES} \\
+        \op{Anomalos}  &\asig \asel_{\attr{Fecha\_suscripcion} < \attr{Fecha\_creacion}}(\op{UnionGS}) \\
+        \op{Resultado} &\asig \aproy_{\attr{Idgrupo},\,\attr{Nombre}}(\op{Anomalos})
+    \end{align*}
+
+    \item \textbf{Usuarios (\attr{IdUser}) que han hecho todas sus suscripciones a grupos en la misma fecha:}
+    Partimos de los usuarios que tienen al menos una suscripción ($\aproy_{\attr{IdUser}}(\rel{SUSCRIPCIONES})$) y restamos aquellos que presentan dos suscripciones con fechas distintas (detectados mediante autorreunión de \rel{SUSCRIPCIONES} por \attr{IdUser} con condición $\attr{f1} \neq \attr{f2}$).
+    \begin{align*}
+        \op{Sus1}              &\asig \aren_{\op{Sus1}(\attr{IdUser},\,\attr{g1},\,\attr{f1})}(\rel{SUSCRIPCIONES}) \\
+        \op{Sus2}              &\asig \aren_{\op{Sus2}(\attr{IdUser},\,\attr{g2},\,\attr{f2})}(\rel{SUSCRIPCIONES}) \\
+        \op{DistintasFechas}   &\asig \aproy_{\attr{IdUser}}(\asel_{\attr{f1} \neq \attr{f2}}(\op{Sus1} \ajoin \op{Sus2})) \\
+        \op{UsuariosSuscritos} &\asig \aproy_{\attr{IdUser}}(\rel{SUSCRIPCIONES}) \\
+        \op{Resultado}         &\asig \op{UsuariosSuscritos} - \op{DistintasFechas}
+    \end{align*}
+
+    \item \textbf{Usuarios (\attr{IdUser}) suscritos a todos los grupos que tienen el descriptor \texttt{'Programación'}:}
+    Primero seleccionamos los grupos cuyo descriptor \texttt{'Programación'} aparece en cualquiera de las tres columnas (\attr{D1}, \attr{D2} o \attr{D3}). Después proyectamos $(\attr{IdUser}, \attr{Idgrupo})$ de \rel{SUSCRIPCIONES} (eliminando \attr{Fecha\_suscripcion} para no invalidar la división) y aplicamos la división relacional.
+    \begin{align*}
+        \op{D1Prog}     &\asig \aproy_{\attr{Idgrupo}}(\asel_{\attr{D1}=\text{'Programación'}}(\rel{DESCRIPTORES})) \\
+        \op{D2Prog}     &\asig \aproy_{\attr{Idgrupo}}(\asel_{\attr{D2}=\text{'Programación'}}(\rel{DESCRIPTORES})) \\
+        \op{D3Prog}     &\asig \aproy_{\attr{Idgrupo}}(\asel_{\attr{D3}=\text{'Programación'}}(\rel{DESCRIPTORES})) \\
+        \op{GruposProg} &\asig \op{D1Prog} \cup \op{D2Prog} \cup \op{D3Prog} \\
+        \op{SusPares}   &\asig \aproy_{\attr{IdUser},\,\attr{Idgrupo}}(\rel{SUSCRIPCIONES}) \\
+        \op{Resultado}  &\asig \op{SusPares} \adiv \op{GruposProg}
+    \end{align*}
+
+    \item \textbf{Usuarios (\attr{IdUser} y nombre) que no están suscritos a ningún grupo:}
+    Al conjunto de identificadores de usuario de \rel{USUARIOS} le restamos los usuarios que aparecen en \rel{SUSCRIPCIONES}, y reunimos con \rel{USUARIOS} para recuperar su \attr{Nombre}.
+    \begin{align*}
+        \op{TodosUsuarios}     &\asig \aproy_{\attr{IdUser}}(\rel{USUARIOS}) \\
+        \op{UsuariosSuscritos} &\asig \aproy_{\attr{IdUser}}(\rel{SUSCRIPCIONES}) \\
+        \op{NoSuscritos}       &\asig \op{TodosUsuarios} - \op{UsuariosSuscritos} \\
+        \op{Resultado}         &\asig \aproy_{\attr{IdUser},\,\attr{Nombre}}(\op{NoSuscritos} \ajoin \rel{USUARIOS})
+    \end{align*}
+
+    \item \textbf{Nombre y fecha de creación de los grupos que coinciden en al menos dos descriptores:}
+    Un grupo posee tres descriptores almacenados en columnas distintas (\attr{D1}, \attr{D2}, \attr{D3}), por lo que la coincidencia entre dos grupos puede darse en posiciones diferentes (por ejemplo, \attr{D1} de un grupo igual a \attr{D3} de otro). Para tratarlo de forma uniforme y evitar falsas coincidencias si un grupo repitiera un descriptor, normalizamos \rel{DESCRIPTORES} en una relación binaria $\op{DescNorm}(\attr{Idgrupo}, \attr{desc})$ mediante la unión de las tres proyecciones, descartando posibles nulos. A continuación obtenemos los pares de grupos distintos $(\attr{g1}, \attr{g2})$ que comparten un descriptor y comprobamos mediante autorreunión que comparten al menos dos descriptores distintos ($\attr{da} \neq \attr{db}$).
+    \begin{align*}
+        \op{Desc1}       &\asig \aren_{\op{Desc1}(\attr{Idgrupo},\,\attr{desc})}(\aproy_{\attr{Idgrupo},\,\attr{D1}}(\rel{DESCRIPTORES})) \\
+        \op{Desc2}       &\asig \aren_{\op{Desc2}(\attr{Idgrupo},\,\attr{desc})}(\aproy_{\attr{Idgrupo},\,\attr{D2}}(\rel{DESCRIPTORES})) \\
+        \op{Desc3}       &\asig \aren_{\op{Desc3}(\attr{Idgrupo},\,\attr{desc})}(\aproy_{\attr{Idgrupo},\,\attr{D3}}(\rel{DESCRIPTORES})) \\
+        \op{DescNorm}    &\asig \asel_{\attr{desc} \neq \text{NULL}}(\op{Desc1} \cup \op{Desc2} \cup \op{Desc3}) \\
+        \op{N1}          &\asig \aren_{\op{N1}(\attr{g1},\,\attr{d})}(\op{DescNorm}) \\
+        \op{N2}          &\asig \aren_{\op{N2}(\attr{g2},\,\attr{d})}(\op{DescNorm}) \\
+        \op{Coincide1}   &\asig \aproy_{\attr{g1},\,\attr{g2},\,\attr{d}}(\asel_{\attr{g1} \neq \attr{g2}}(\op{N1} \ajoin \op{N2})) \\
+        \op{C1}          &\asig \aren_{\op{C1}(\attr{g1},\,\attr{g2},\,\attr{da})}(\op{Coincide1}) \\
+        \op{C2}          &\asig \aren_{\op{C2}(\attr{g1},\,\attr{g2},\,\attr{db})}(\op{Coincide1}) \\
+        \op{Grupos2Desc} &\asig \aproy_{\attr{g1}}(\asel_{\attr{da} \neq \attr{db}}(\op{C1} \ajoin \op{C2})) \\
+        \op{Resultado}   &\asig \aproy_{\attr{Nombre},\,\attr{Fecha\_creacion}}(\op{Grupos2Desc} \ajoin_{\attr{g1} = \attr{Idgrupo}} \rel{GRUPO\_INTERES})
+    \end{align*}
+
+    \item \textbf{Grupos (\attr{Idgrupo}, nombre del grupo, id y nombre del administrador) cuyo administrador aparece suscrito a otros grupos (distintos del que administra):}
+    Como \rel{GRUPO\_INTERES} y \rel{USUARIOS} comparten el nombre de atributo \attr{Nombre}, renombramos explícitamente sus atributos para evitar colisiones. Reunimos cada grupo con las suscripciones de su administrador exigiendo $\attr{Idgrupo} \neq \attr{IdgrupoSus}$ y finalmente recuperamos el nombre del administrador desde \rel{USUARIOS}.
+    \begin{align*}
+        \op{Grupos}        &\asig \aren_{\op{Grupos}(\attr{Idgrupo},\,\attr{NomGrupo},\,\attr{Fecha\_creacion},\,\attr{Admin})}(\rel{GRUPO\_INTERES}) \\
+        \op{Sus}           &\asig \aren_{\op{Sus}(\attr{Admin},\,\attr{IdgrupoSus},\,\attr{Fecha\_sus})}(\rel{SUSCRIPCIONES}) \\
+        \op{GruposCumplen} &\asig \aproy_{\attr{Idgrupo},\,\attr{NomGrupo},\,\attr{Admin}}(\asel_{\attr{Idgrupo} \neq \attr{IdgrupoSus}}(\op{Grupos} \ajoin \op{Sus})) \\
+        \op{Admins}        &\asig \aren_{\op{Admins}(\attr{Admin},\,\attr{NomAdmin})}(\aproy_{\attr{IdUser},\,\attr{Nombre}}(\rel{USUARIOS})) \\
+        \op{Resultado}     &\asig \op{GruposCumplen} \ajoin \op{Admins}
+    \end{align*}
+\end{enumerate}
+\end{solucion}
